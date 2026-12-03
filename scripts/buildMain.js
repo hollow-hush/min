@@ -16,6 +16,7 @@ const modules = [
   'main/filtering.js',
   'main/viewManager.js',
   'main/studioBrowserTabs.js',
+  'main/studioWorkbench.js',
   'main/download.js',
   'main/UASwitcher.js',
   'main/permissionManager.js',
@@ -30,6 +31,11 @@ const modules = [
 function buildMain () {
   // build localization support first, since it is included in the bundle
   require('./buildLocalization.js')()
+
+  const studioPackages = path.resolve(__dirname, '../../packages')
+  if (fs.existsSync(path.join(studioPackages, 'workbench', 'workbench-service.mts'))) {
+    fs.cpSync(studioPackages, path.resolve(__dirname, '../dist/studio-packages'), { recursive: true })
+  }
 
   /* concatenate modules */
   let output = ''

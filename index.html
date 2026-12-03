@@ -141,6 +141,7 @@
         <div id="tabs-inner" role="tablist" class="has-thin-scrollbar"></div>
       </div>
       <div class="navbar-right-actions">
+        <button id="studio-agent-toggle" class="navbar-action-button theme-text-color" aria-controls="studio-agent-panel" aria-expanded="false">Agent</button>
         <button
           id="add-tab-button"
           class="navbar-action-button i carbon:add"
@@ -149,6 +150,30 @@
         ></button>
       </div>
     </div>
+
+    <aside id="studio-agent-panel" class="studio-agent-panel" aria-labelledby="studio-agent-heading" hidden>
+      <header>
+        <strong id="studio-agent-heading">Page analysis</strong>
+        <button id="studio-agent-close" aria-label="Close Agent">×</button>
+      </header>
+      <div class="studio-agent-content">
+        <section class="studio-agent-context" aria-label="Page context">
+          <div id="studio-agent-context">No page bound</div>
+          <label><input id="studio-include-selection" type="checkbox" /> Include selected text</label>
+          <button id="studio-bind-context">Bind current tab</button>
+        </section>
+        <label for="studio-agent-goal">Goal</label>
+        <textarea id="studio-agent-goal" rows="2" maxlength="2000" placeholder="What should Agent observe?"></textarea>
+        <button id="studio-agent-start" disabled>Start observation</button>
+        <div id="studio-agent-status" role="status">Ready</div>
+        <div id="studio-agent-result" class="studio-agent-result"></div>
+      </div>
+      <footer aria-label="Run controls">
+        <button id="studio-agent-pause" disabled>Pause</button>
+        <button id="studio-agent-resume" disabled>Resume</button>
+        <button id="studio-agent-cancel" disabled>Cancel</button>
+      </footer>
+    </aside>
 
     <button
       id="switch-task-button"

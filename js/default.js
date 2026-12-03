@@ -186,3 +186,5 @@ require('searchbar/calculatorPlugin.js').initialize()
 
 // once everything's loaded, start the session
 require('sessionRestore.js').restore()
+
+require('studioWorkbench.js')()
