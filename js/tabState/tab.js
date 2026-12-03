@@ -30,6 +30,7 @@ class TabList {
       isFileView: false,
       hasWebContents: false,
     }
+    if (typeof tab.studioProfileId === 'string') newTab.studioProfileId = tab.studioProfileId
 
     if (options.atEnd) {
       this.tabs.push(newTab)

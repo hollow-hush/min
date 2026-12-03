@@ -278,6 +278,8 @@ function destroyAllViews () {
 function setView (id, senderContents) {
   const win = windows.windowFromContents(senderContents).win
 
+  studioTrackSelectedTab(senderContents, id)
+
   // changing views can cause flickering, so we only want to call it if the view is actually changing
   // see https://github.com/minbrowser/min/issues/1966
   if (windows.getState(win).selectedView !== viewMap[id]) {
@@ -340,7 +342,15 @@ function getWindowFromViewContents (webContents) {
 }
 
 ipc.on('createView', function (e, args) {
-  createView(args.existingViewId, args.id, args.webPreferences, args.boundsString, args.events)
+  const pending = studioRequestedTabs.get(args.id)
+  const shell = e.senderFrame === e.sender.mainFrame && studioWindow(e.sender)
+  if (pending && (!shell || e.sender.id !== pending.windowContentsId)) return
+  const profileId = pending?.profileId || (shell && studioValidProfileId(args.studioProfileId) ? args.studioProfileId : null)
+  const preferences = profileId ? { partition: pending?.partition || studioProfilePartition(profileId) } : args.webPreferences
+  const view = createView(pending ? null : args.existingViewId, args.id, preferences, args.boundsString, args.events)
+  if (shell) {
+    studioTrackCreatedTab(e.sender, args.id, view.webContents, preferences?.partition, profileId, pending)
+  }
 })
 
 ipc.on('destroyView', function (e, id) {

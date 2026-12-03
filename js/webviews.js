@@ -197,6 +197,7 @@ const webviews = {
     ipc.send('createView', {
       existingViewId,
       id: tabId,
+      studioProfileId: tabData.studioProfileId,
       webPreferences: {
         partition: partition || 'persist:webcontent'
       },

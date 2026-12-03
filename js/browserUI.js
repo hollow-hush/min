@@ -240,7 +240,8 @@ webviews.bindEvent('did-create-popup', function (tabId, popupId, initialURL) {
   var popupTab = tabs.add({
     // in most cases, initialURL will be overwritten once the popup loads, but if the URL is a downloaded file, it will remain the same
     url: initialURL,
-    private: tabs.get(tabId).private
+    private: tabs.get(tabId).private,
+    studioProfileId: tabs.get(tabId).studioProfileId
   })
   tabBar.addTab(popupTab)
   webviews.add(popupTab, popupId)
@@ -250,7 +251,8 @@ webviews.bindEvent('did-create-popup', function (tabId, popupId, initialURL) {
 webviews.bindEvent('new-tab', function (tabId, url, openInForeground) {
   var newTab = tabs.add({
     url: url,
-    private: tabs.get(tabId).private // inherit private status from the current tab
+    private: tabs.get(tabId).private, // inherit private status from the current tab
+    studioProfileId: tabs.get(tabId).studioProfileId
   })
 
   addTab(newTab, {
@@ -280,7 +282,8 @@ searchbar.events.on('url-selected', function (data) {
   if (data.background) {
     var newTab = tabs.add({
       url: data.url,
-      private: tabs.get(tabs.getSelected()).private
+      private: tabs.get(tabs.getSelected()).private,
+      studioProfileId: tabs.get(tabs.getSelected()).studioProfileId
     })
     addTab(newTab, {
       enterEditMode: false,
