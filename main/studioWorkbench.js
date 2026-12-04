@@ -11,7 +11,8 @@ const studioCommandErrors = new Set([
   'SKILL_UNAVAILABLE', 'SKILL_VERIFICATION_FAILED', 'STALE_SKILL_DRAFT', 'SKILL_VERSION_EXISTS',
   'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED',
   'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
-  'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE'
+  'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
+  'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE'
 ])
 let studioService
 
@@ -37,6 +38,7 @@ function studioGetService () {
       datasets: new DatasetStore(path.join(app.getPath('userData'), 'studio-datasets.sqlite')),
       exports: {
         journal: path.join(app.getPath('userData'), 'studio-export-journal'),
+        managedDirectory: path.join(app.getPath('userData'), 'studio-exports'),
         csvRow: columns => require('papaparse').unparse([columns], { escapeFormulae: /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/ }),
         createWorkbook: stream => new (require('exceljs').stream.xlsx.WorkbookWriter)({ stream })
       },
@@ -69,6 +71,7 @@ function studioGetService () {
         stringify: document => yaml.stringify(document, { aliasDuplicateObjects: false })
       },
       request: options => electron.net.request(options),
+      schedulerOnline: () => electron.net.isOnline(),
       validateEndpoint
     })
   }
@@ -151,7 +154,12 @@ const studioHandlers = {
   'workbench:start-dataset-export': 'startDatasetExport',
   'workbench:get-dataset-export': 'getDatasetExport',
   'workbench:cancel-dataset-export': 'cancelDatasetExport',
-  'workbench:cleanup-studio-data': 'cleanupStudioData'
+  'workbench:cleanup-studio-data': 'cleanupStudioData',
+  'workbench:preview-schedule': 'previewSchedule',
+  'workbench:save-schedule': 'saveSchedule',
+  'workbench:list-schedules': 'listSchedules',
+  'workbench:disable-schedule': 'disableSchedule',
+  'workbench:open-scheduled-run': 'openScheduledRun'
 }
 
 ipc.on('studio-demo:action', (event, payload) => {
@@ -176,7 +184,18 @@ for (const [channel, method] of Object.entries(studioHandlers)) {
 
 const studioEventTimer = setInterval(studioSendRunEvents, 100)
 studioEventTimer.unref()
+let studioSchedulerTimer
+app.whenReady().then(() => {
+  const service = studioGetService()
+  const tick = () => { Promise.resolve(service.schedulerTick()).catch(() => {}) }
+  electron.powerMonitor.on('suspend', () => service.schedulerSuspend())
+  electron.powerMonitor.on('resume', () => { service.schedulerResume(); tick() })
+  studioSchedulerTimer = setInterval(tick, 1000)
+  studioSchedulerTimer.unref()
+  tick()
+}).catch(() => {})
 app.on('will-quit', () => {
   clearInterval(studioEventTimer)
+  clearInterval(studioSchedulerTimer)
   studioService?.close().catch(() => {})
 })

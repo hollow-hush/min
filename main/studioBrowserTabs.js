@@ -37,7 +37,8 @@ function studioTrackCreatedTab (contents, tabId, page, requestedPartition, reque
     pending?.reject(new Error('PROFILE_SESSION_MISMATCH'))
     return
   }
-  const profile = { profileId, partition, private: isPrivate, webContents: page }
+  const profile = { profileId, partition, private: isPrivate, webContents: page, httpStatus: undefined }
+  page.on('did-navigate', (_event, _url, status) => { profile.httpStatus = status })
   studioTabProfiles.set(tabId, profile)
   studioTrackSelectedTab(contents, tabId)
   page.once('destroyed', () => {
@@ -127,6 +128,20 @@ module.exports.studioBrowserTabs = {
     const owner = studioWindow(contents)
     if (!owner) throw new Error('INVALID_CONTEXT')
     return studioTabTarget(contents, windows.getState(owner.win).selectedView)
+  },
+  forSchedule (profileId, origin) {
+    for (const window of windows.getAll()) {
+      const owner = getWindowWebContents(window)
+      if (!studioWindow(owner)) continue
+      for (const tabId of studioWindowTabs.get(owner)?.keys() || []) {
+        try {
+          const target = studioTabTarget(owner, tabId)
+          if (!target.private && target.profileId === profileId && !target.webContents.isLoadingMainFrame() &&
+            studioOrigin(target.webContents.getURL()) === origin) return { owner, target }
+        } catch { /* The tab may have closed while checking its profile. */ }
+      }
+    }
+    return undefined
   },
   async openProfileTab (contents, { profileId, url }) {
     if (!studioValidProfileId(profileId)) throw new Error('INVALID_PROFILE')

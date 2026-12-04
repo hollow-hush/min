@@ -251,6 +251,15 @@
           <pre id="studio-skill-result" class="studio-agent-result"></pre>
         </details>
         <details>
+          <summary>Schedules</summary>
+          <p>Schedule a published Skill with its inputs and bound site/profile. Missed runs are skipped or run once at the latest time. Schedules run only while the browser is open and the computer is awake; closing Min or going offline may miss triggers.</p>
+          <label for="studio-schedule-timezone">IANA time zone</label><input id="studio-schedule-timezone" placeholder="Asia/Shanghai" />
+          <label for="studio-schedule-rule">Rule (JSON)</label><textarea id="studio-schedule-rule" rows="3">{"kind":"daily","time":"09:00"}</textarea>
+          <label for="studio-schedule-missed">Missed trigger</label><select id="studio-schedule-missed"><option value="skip">Skip</option><option value="latest">Run latest once</option></select>
+          <button id="studio-schedule-preview">Preview next run</button><button id="studio-schedule-save" disabled>Save schedule</button>
+          <button id="studio-schedule-refresh" disabled>Refresh schedules</button><div id="studio-schedule-list"></div><p id="studio-schedule-result" role="status"></p>
+        </details>
+        <details>
           <summary>Collect data</summary>
           <label for="studio-crawl-rules">Collection rules (JSON)</label>
           <textarea id="studio-crawl-rules" rows="7" maxlength="16000" placeholder='{"source":{"kind":"table","selector":"#items"},"fields":[{"name":"id","type":"string","required":true,"location":"ID"}],"pagination":{"kind":"link","selector":"a.next"},"dedupe":["id"],"maxPages":10,"maxRecords":500,"intervalMs":1000}'></textarea>

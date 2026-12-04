@@ -70,7 +70,16 @@ module.exports = function setupStudioWorkbench () {
     TABLE_HEADER_MISMATCH: 'Match each field to a unique table header.',
     PAGE_ROWS_LIMIT: 'This page exceeds 100 rows. Narrow the row selection or page size.',
     EXPORT_WRITE_FAILED: 'Could not save the file. Choose a writable location and try again.',
-    EXPORT_NO_SPACE: 'The target disk has insufficient space to finish the export.'
+    EXPORT_NO_SPACE: 'The target disk has insufficient space to finish the export.',
+    INVALID_SCHEDULE: 'Choose a schedule with a future date and time.',
+    INVALID_SCHEDULE_RULE: 'Check the schedule rule and local time.',
+    INVALID_TIME_ZONE: 'Enter a valid IANA time zone.',
+    SCHEDULE_UNSUPPORTED_TOOL: 'This Skill needs a model or an explicitly selected saved request. Run it interactively.',
+    UNATTENDED_WRITE_REQUIRES_USER: 'The schedule paused before a write. Open the task to continue manually.',
+    PREVIOUS_RUN_PENDING: 'Previous run still needs attention',
+    MISSED: 'Missed trigger skipped',
+    NOT_UNATTENDED: 'Missed trigger requires user action',
+    SCHEDULE_CONTEXT_UNAVAILABLE: 'No authorized page was available'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -133,6 +142,9 @@ module.exports = function setupStudioWorkbench () {
   function updateButtons () {
     updateSkillButtons()
     updateCrawlButtons()
+    get('studio-schedule-preview').disabled = requestPending
+    get('studio-schedule-save').disabled = requestPending || !selection || !selectedSkill() || !schedulePreview || schedulePreview.nextAt === null
+    get('studio-schedule-refresh').disabled = requestPending || !selection
     bind.disabled = requestPending
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
     requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
@@ -144,7 +156,8 @@ module.exports = function setupStudioWorkbench () {
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
     start.disabled = requestPending || Boolean(demo?.active) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
     for (const [command, states] of Object.entries(commandStates)) {
-      get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) || (command === 'resume' && Boolean(run?.waiting))
+      get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
+        (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
     }
   }
 
@@ -222,7 +235,7 @@ module.exports = function setupStudioWorkbench () {
       waiting.append(detail)
       const choices = approval.kind === 'human'
         ? [['accept-human', 'Continue'], ['reject-human', 'Decline']]
-        : [['confirm', 'Confirm this action']]
+        : approval.kind === 'scheduled-action' ? [['takeover', 'Review this action manually']] : [['confirm', 'Confirm this action']]
       for (const [command, label] of choices) {
         const button = document.createElement('button')
         button.textContent = label
@@ -426,6 +439,68 @@ module.exports = function setupStudioWorkbench () {
   const skillRun = get('studio-skill-run')
   const skillHistory = get('studio-skill-history')
   const skillHistoryResult = get('studio-skill-history-result')
+  const scheduleResult = get('studio-schedule-result')
+  const scheduleList = get('studio-schedule-list')
+  const scheduleTimeZone = get('studio-schedule-timezone')
+  const scheduleRule = get('studio-schedule-rule')
+  scheduleTimeZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
+  let schedulePreview
+  function formatScheduleDate (at, timeZone) {
+    return at === null ? 'No upcoming run' : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(at) + ' · ' + timeZone
+  }
+  function readScheduleRule () {
+    try { return JSON.parse(scheduleRule.value) } catch { throw new Error('INVALID_SCHEDULE_RULE') }
+  }
+  async function refreshSchedules () {
+    if (!selection) return
+    const contextRef = selection.contextRef
+    const schedules = await invoke('list-schedules', { contextRef })
+    if (selection?.contextRef !== contextRef) return
+    scheduleList.replaceChildren()
+    for (const item of schedules) {
+      const row = document.createElement('section')
+      const summary = document.createElement('p')
+      summary.textContent = `${item.name} · ${item.skill.version} · ${item.active ? formatScheduleDate(item.nextAt, item.timeZone) : 'Disabled'}`
+      row.append(summary)
+      const disable = document.createElement('button')
+      disable.textContent = 'Disable schedule'
+      disable.disabled = !item.active
+      disable.addEventListener('click', () => request(async () => {
+        await invoke('disable-schedule', { contextRef, id: item.id })
+        await refreshSchedules()
+      }))
+      row.append(disable)
+      for (const trigger of item.triggers || []) {
+        const itemView = document.createElement(trigger.runId ? 'button' : 'p')
+        itemView.textContent = formatScheduleDate(trigger.at, item.timeZone) + ' · ' + (trigger.runId ? 'Open run' : errors[trigger.reason] || trigger.reason)
+        if (trigger.runId) itemView.addEventListener('click', () => request(async () => {
+          displaySkillRun(await invoke('open-scheduled-run', { contextRef, id: trigger.runId }))
+        }))
+        row.append(itemView)
+      }
+      scheduleList.append(row)
+    }
+  }
+  get('studio-schedule-preview').addEventListener('click', () => request(async () => {
+    schedulePreview = await invoke('preview-schedule', { rule: readScheduleRule(), timeZone: scheduleTimeZone.value.trim() })
+    const { nextAt, timeZone } = schedulePreview
+    scheduleResult.textContent = formatScheduleDate(nextAt, timeZone) + (nextAt === null ? '' : ' · ' + new Date(nextAt).toISOString())
+  }))
+  get('studio-schedule-save').addEventListener('click', () => request(async () => {
+    const selected = selectedSkill()
+    if (!selection || !selected || !schedulePreview) return
+    const saved = await invoke('save-schedule', { contextRef: selection.contextRef, id: selected.id, version: selected.version,
+      inputs: skillInputs(), rule: readScheduleRule(), timeZone: scheduleTimeZone.value.trim(), missed: get('studio-schedule-missed').value, authorized: true })
+    scheduleResult.textContent = 'Scheduled ' + saved.name + ' · ' + formatScheduleDate(saved.nextAt, saved.timeZone)
+    schedulePreview = undefined
+    await refreshSchedules()
+  }))
+  get('studio-schedule-refresh').addEventListener('click', () => request(refreshSchedules))
+  for (const field of [scheduleTimeZone, scheduleRule]) field.addEventListener('input', () => {
+    schedulePreview = undefined
+    scheduleResult.textContent = ''
+    updateButtons()
+  })
   function skillInputs () {
     try { return JSON.parse(get('studio-skill-inputs').value || '{}') } catch { throw new Error('INVALID_SKILL_JSON') }
   }
@@ -739,6 +814,9 @@ module.exports = function setupStudioWorkbench () {
     get('studio-storage-result').textContent = ''
     skillHistoryResult.textContent = ''
     resetCrawlContext()
+    scheduleList.replaceChildren()
+    schedulePreview = undefined
+    await refreshSchedules()
     await refreshDatasets()
     showModelScope()
     status.textContent = 'Page bound'
