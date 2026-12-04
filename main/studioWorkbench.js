@@ -5,7 +5,8 @@ const studioCommandErrors = new Set([
   'CONTEXT_CLOSED', 'DOCUMENT_CHANGED', 'ORIGIN_NOT_ALLOWED', 'RUN_NOT_FOUND', 'PERMISSION_DENIED',
   'RUN_BUSY', 'INVALID_COMMAND', 'WORKBENCH_UNAVAILABLE', 'MODEL_CONFIGURATION_REQUIRED',
   'MODEL_AUTHORIZATION_REQUIRED', 'MODEL_STORAGE_UNAVAILABLE', 'INVALID_MODEL_ENDPOINT', 'MODEL_ENDPOINT_BLOCKED',
-  'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED'
+  'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED',
+  'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE'
 ])
 let studioService
 
@@ -72,7 +73,10 @@ const studioHandlers = {
   'workbench:command-run': 'commandRun',
   'workbench:list-models': 'listModels',
   'workbench:save-model': 'saveModel',
-  'workbench:check-model': 'checkModel'
+  'workbench:check-model': 'checkModel',
+  'workbench:list-network': 'listNetwork',
+  'workbench:get-network': 'getNetwork',
+  'workbench:read-site-storage': 'readSiteStorage'
 }
 
 for (const [channel, method] of Object.entries(studioHandlers)) {

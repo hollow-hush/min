@@ -37,7 +37,9 @@ module.exports = function setupStudioWorkbench () {
     INVALID_MODEL_RESPONSE: 'The model returned an invalid response.',
     MODEL_BUDGET_EXCEEDED: 'The analysis reached its model call limit.',
     RATE_LIMITED: 'The model endpoint is rate limiting requests.',
-    TIMEOUT: 'The model did not respond in time.'
+    TIMEOUT: 'The model did not respond in time.',
+    NETWORK_UNAVAILABLE: 'Network evidence is unavailable for this run.',
+    INVALID_STORAGE_QUERY: 'Enter an allowed, non-sensitive storage key.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -102,6 +104,7 @@ module.exports = function setupStudioWorkbench () {
   function render (snapshot) {
     if (snapshot.runId === run?.runId && snapshot.eventSeq < run.eventSeq) return
     run = snapshot
+    get('studio-network').hidden = !snapshot.networkEnabled
     status.dataset.state = snapshot.status
     status.textContent = labels[snapshot.status] || snapshot.status
     if (errors[snapshot.reason]) status.textContent += ' · ' + errors[snapshot.reason]
@@ -256,6 +259,7 @@ module.exports = function setupStudioWorkbench () {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
     })
     showContext(selection)
+    get('studio-storage-result').textContent = ''
     showModelScope()
     status.textContent = 'Page bound'
   }))
@@ -263,11 +267,35 @@ module.exports = function setupStudioWorkbench () {
     if (!selection) return
     const snapshot = await invoke('start-run', {
       contextRef: selection.contextRef, goal: goal.value, mode: modeSelect.value,
+      recordNetwork: get('studio-agent-record-network').checked,
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })
     selection = undefined
     sessionStorage.setItem('studio-run-id', snapshot.runId)
     render(snapshot)
+  }))
+  get('studio-storage-read').addEventListener('click', () => request(async () => {
+    if (!selection) throw new Error('INVALID_CONTEXT')
+    const evidence = await invoke('read-site-storage', { contextRef: selection.contextRef,
+      key: get('studio-storage-key').value.trim(), area: get('studio-storage-area').value })
+    get('studio-storage-result').textContent = evidence.value ?? 'Key not present'
+  }))
+  get('studio-network-refresh').addEventListener('click', () => request(async () => {
+    if (!run?.networkEnabled) return
+    const runId = run.runId
+    const evidence = await invoke('list-network', { runId })
+    const requests = get('studio-network-requests')
+    const output = get('studio-network-result')
+    requests.replaceChildren()
+    output.textContent = ''
+    for (const record of evidence) {
+      const button = document.createElement('button')
+      button.textContent = [record.method, record.status || 'Pending', record.url].join(' · ')
+      button.addEventListener('click', () => request(async () => {
+        output.textContent = JSON.stringify(await invoke('get-network', { runId, id: record.id }), null, 2)
+      }))
+      requests.append(button)
+    }
   }))
   for (const command of Object.keys(commandStates)) {
     get('studio-agent-' + command).addEventListener('click', () => request(async () => {

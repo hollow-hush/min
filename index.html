@@ -161,6 +161,14 @@
           <div id="studio-agent-context">No page bound</div>
           <label><input id="studio-include-selection" type="checkbox" /> Include selected text</label>
           <button id="studio-bind-context">Bind current tab</button>
+          <label><input id="studio-agent-record-network" type="checkbox" /> Record network evidence for this run</label>
+          <details>
+            <summary>Read a site storage key</summary>
+            <label for="studio-storage-key">Key</label><input id="studio-storage-key" maxlength="80" />
+            <select id="studio-storage-area" aria-label="Site storage area"><option value="local">Local storage</option><option value="session">Session storage</option></select>
+            <button id="studio-storage-read">Read key</button>
+            <p id="studio-storage-result"></p>
+          </details>
         </section>
         <label for="studio-agent-goal">Goal</label>
         <textarea id="studio-agent-goal" rows="2" maxlength="2000" placeholder="What should Agent observe?"></textarea>
@@ -186,6 +194,12 @@
         <div id="studio-agent-status" role="status">Ready</div>
         <div id="studio-agent-result" class="studio-agent-result"></div>
         <section id="studio-agent-waiting" hidden aria-live="polite"></section>
+        <details id="studio-network" hidden>
+          <summary>Network evidence</summary>
+          <button id="studio-network-refresh">Refresh requests</button>
+          <div id="studio-network-requests"></div>
+          <pre id="studio-network-result" class="studio-agent-result"></pre>
+        </details>
       </div>
       <footer aria-label="Run controls">
         <button id="studio-agent-pause" disabled>Pause</button>
