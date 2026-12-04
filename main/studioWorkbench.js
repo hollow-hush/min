@@ -8,7 +8,8 @@ const studioCommandErrors = new Set([
   'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED',
   'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE', 'REQUEST_UNAVAILABLE',
   'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED', 'REQUEST_RECONCILIATION_REQUIRED',
-  'SKILL_UNAVAILABLE', 'SKILL_VERIFICATION_FAILED', 'STALE_SKILL_DRAFT', 'SKILL_VERSION_EXISTS'
+  'SKILL_UNAVAILABLE', 'SKILL_VERIFICATION_FAILED', 'STALE_SKILL_DRAFT', 'SKILL_VERSION_EXISTS',
+  'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED'
 ])
 let studioService
 
@@ -20,6 +21,7 @@ function studioGetService () {
     const { ModelSettings } = require('./dist/studio-packages/agent-runtime/model-settings.mts')
     const { RequestDrafts } = require('./dist/studio-packages/request-engine/request-drafts.mts')
     const { SkillStore } = require('./dist/studio-packages/skills/skill-store.mts')
+    const yaml = require('yaml')
     const { endpointValidator } = require('./dist/studio-packages/agent-runtime/model-transport.mts')
     const fixture = process.env.BROWSER_STUDIO_MODEL_TEST_ENDPOINTS
     const validateEndpoint = endpointValidator(fixture === undefined ? undefined : JSON.parse(fixture))
@@ -29,6 +31,18 @@ function studioGetService () {
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
       skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
+      skillYaml: {
+        parse: source => {
+          const document = yaml.parseDocument(source, { version: '1.2', schema: 'core', merge: false,
+            strict: true, uniqueKeys: true, stringKeys: true, prettyErrors: false })
+          if (document.errors.length || document.warnings.length || document.directives.yaml.explicit) throw new Error('INVALID_SKILL_FORMAT')
+          yaml.visit(document, (_key, node) => {
+            if (yaml.isAlias(node) || (yaml.isNode(node) && (node.anchor || node.tag))) throw new Error('INVALID_SKILL_FORMAT')
+          })
+          return document.toJS({ maxAliasCount: 0 })
+        },
+        stringify: document => yaml.stringify(document, { aliasDuplicateObjects: false })
+      },
       request: options => electron.net.request(options),
       validateEndpoint
     })
@@ -93,8 +107,16 @@ const studioHandlers = {
   'workbench:start-demo': 'startDemo',
   'workbench:stop-demo': 'stopDemo',
   'workbench:draft-skill': 'draftSkill',
+  'workbench:draft-skill-from-run': 'draftSkillFromRun',
   'workbench:save-skill-draft': 'saveSkillDraft',
-  'workbench:publish-skill': 'publishSkill'
+  'workbench:export-skill-yaml': 'exportSkillYaml',
+  'workbench:list-skill-drafts': 'listSkillDrafts',
+  'workbench:get-skill-draft': 'getSkillDraft',
+  'workbench:publish-skill': 'publishSkill',
+  'workbench:list-published-skills': 'listPublishedSkills',
+  'workbench:start-skill': 'startSkill',
+  'workbench:start-skill-test': 'startSkillTest',
+  'workbench:list-skill-runs': 'listSkillRuns'
 }
 
 ipc.on('studio-demo:action', (event, payload) => {

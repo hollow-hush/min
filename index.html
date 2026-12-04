@@ -230,10 +230,24 @@
           <label><input type="checkbox" id="studio-demo-share" disabled /> Send recorded action names, site, request methods and statuses to the selected model</label>
           <small id="studio-demo-model-endpoint"></small>
           <button id="studio-skill-draft" disabled>Generate Skill draft</button>
-          <label for="studio-skill-json">Skill JSON</label><textarea id="studio-skill-json" rows="6" maxlength="65000"></textarea>
+          <label><input type="checkbox" id="studio-skill-share-run" disabled /> Send the completed run’s action names, statuses and output field names to the selected model</label>
+          <button id="studio-skill-from-run" disabled>Draft from the current completed run</button>
+          <label for="studio-skill-draft-picker">Saved draft</label><select id="studio-skill-draft-picker"></select>
+          <button id="studio-skill-load" disabled>Open draft</button>
+          <label for="studio-skill-json">Skill JSON or YAML</label><textarea id="studio-skill-json" rows="6" maxlength="65000"></textarea>
           <button id="studio-skill-save" disabled>Validate and save draft</button>
-          <label for="studio-skill-inputs">Test inputs (JSON)</label><textarea id="studio-skill-inputs" rows="2" maxlength="16000" placeholder="{}"></textarea>
+          <button id="studio-skill-export" disabled>Show saved draft as YAML</button>
+          <label for="studio-skill-inputs">Skill inputs (JSON)</label><textarea id="studio-skill-inputs" rows="2" maxlength="16000" placeholder="{}"></textarea>
+          <label><input type="checkbox" id="studio-skill-model-consent" /> Send decision prompts and tool statuses to the selected model</label>
+          <label><input type="checkbox" id="studio-skill-request-consent" /> Allow the saved request revision selected above</label>
           <button id="studio-skill-publish" disabled>Run read-only test and publish</button>
+          <p>Use a test page or test records when a draft may change site data.</p>
+          <button id="studio-skill-test" disabled>Test saved draft on bound page</button>
+          <label for="studio-skill-picker">Published Skill</label><select id="studio-skill-picker"></select>
+          <small id="studio-skill-scope"></small>
+          <button id="studio-skill-run" disabled>Start Skill on bound page</button>
+          <button id="studio-skill-history" disabled>Refresh this page’s Skill history</button>
+          <pre id="studio-skill-history-result" class="studio-agent-result"></pre>
           <pre id="studio-skill-result" class="studio-agent-result"></pre>
         </details>
       </div>

@@ -55,7 +55,13 @@ module.exports = function setupStudioWorkbench () {
     INVALID_SKILL_JSON: 'Enter valid Skill JSON and test inputs.',
     SKILL_VERIFICATION_FAILED: 'The bound page did not pass the Skill’s read-only test. Review the site, inputs and steps.',
     STALE_SKILL_DRAFT: 'This Skill draft changed. Save your current revision before testing.',
-    SKILL_VERSION_EXISTS: 'This version is already published. Set a new version to publish changes.'
+    SKILL_VERSION_EXISTS: 'This version is already published. Set a new version to publish changes.',
+    SKILL_NOT_FOUND: 'Choose an available published Skill version.',
+    INVALID_SKILL_INPUTS: 'Check the JSON values against the Skill’s declared inputs.',
+    SKILL_TOOL_VERSION_CHANGED: 'A required tool version has changed. Test and publish a new Skill version.',
+    SKILL_INVALID_OUTPUT: 'The Skill did not return valid output.',
+    SKILL_LOOP_LIMIT: 'The Skill reached its loop limit.',
+    SKILL_STEP_LIMIT: 'The Skill reached its step limit.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -66,6 +72,8 @@ module.exports = function setupStudioWorkbench () {
   let requestPending = false
   let demo
   let skillDraft
+  let skillTrial
+  const publishedSkills = new Map()
   let rightMargin = 0
   let bottomMargin = 0
 
@@ -90,6 +98,8 @@ module.exports = function setupStudioWorkbench () {
       goal.focus()
       refreshModels().catch(() => {})
       refreshRequests().catch(() => {})
+      refreshPublishedSkills().catch(() => {})
+      refreshSkillDrafts().catch(() => {})
       const runId = run?.runId || sessionStorage.getItem('studio-run-id')
       if (runId) refresh(runId)
     } else {
@@ -134,6 +144,10 @@ module.exports = function setupStudioWorkbench () {
     get('studio-network').hidden = !snapshot.networkEnabled
     status.dataset.state = snapshot.status
     status.textContent = labels[snapshot.status] || snapshot.status
+    if (snapshot.skill) {
+      status.textContent = `${snapshot.skill.id} · ${snapshot.skill.version} · ${snapshot.status}`
+      if (skillTrial?.runId === snapshot.runId && snapshot.status === 'SUCCEEDED') skillTrial.passed = true
+    }
     if (errors[snapshot.reason]) status.textContent += ' · ' + errors[snapshot.reason]
     if (!selection) showContext(snapshot.context)
     result.replaceChildren()
@@ -152,7 +166,11 @@ module.exports = function setupStudioWorkbench () {
       row.append(name, state)
       result.append(row)
     }
-    if (snapshot.result?.text) {
+    if (snapshot.skill && snapshot.result) {
+      const output = document.createElement('pre')
+      output.textContent = JSON.stringify(snapshot.result, null, 2)
+      result.append(output)
+    } else if (snapshot.result?.text) {
       const text = document.createElement('p')
       text.textContent = snapshot.result.text
       result.append(text)
@@ -183,10 +201,26 @@ module.exports = function setupStudioWorkbench () {
         result.append(detail)
       }
     }
-    const waiting = get('studio-agent-waiting'); waiting.replaceChildren(); waiting.hidden = !snapshot.waiting
+    const waiting = get('studio-agent-waiting')
+    waiting.replaceChildren()
+    waiting.hidden = !snapshot.waiting
     if (snapshot.waiting) {
-      const detail = document.createElement('p'); detail.textContent = [snapshot.waiting.action, snapshot.waiting.origin, JSON.stringify(snapshot.waiting.summary || snapshot.waiting.args)].filter(Boolean).join(' · '); waiting.append(detail)
-      const confirm = document.createElement('button'); confirm.textContent = 'Confirm this action'; confirm.addEventListener('click', () => request(async () => render(await invoke('command-run', {runId: snapshot.runId, command: 'confirm', waitingRef: snapshot.waiting.id})))); waiting.append(confirm)
+      const approval = snapshot.waiting
+      const detail = document.createElement('p')
+      detail.textContent = approval.kind === 'human' ? approval.prompt :
+        [approval.action, approval.origin, JSON.stringify(approval.summary || approval.args)].filter(Boolean).join(' · ')
+      waiting.append(detail)
+      const choices = approval.kind === 'human'
+        ? [['accept-human', 'Continue'], ['reject-human', 'Decline']]
+        : [['confirm', 'Confirm this action']]
+      for (const [command, label] of choices) {
+        const button = document.createElement('button')
+        button.textContent = label
+        button.addEventListener('click', () => request(async () => {
+          render(await invoke('command-run', { runId: snapshot.runId, command, waitingRef: approval.id }))
+        }))
+        waiting.append(button)
+      }
     }
     updateButtons()
   }
@@ -228,6 +262,8 @@ module.exports = function setupStudioWorkbench () {
     if (!model) modeSelect.value = 'analyze'
     share.checked = false
     get('studio-demo-share').checked = false
+    get('studio-skill-share-run').checked = false
+    get('studio-skill-model-consent').checked = false
     get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
     get('studio-agent-consent').hidden = !model
     const fields = modeSelect.value === 'execute'
@@ -262,6 +298,7 @@ module.exports = function setupStudioWorkbench () {
     })) get('studio-request-' + key).value = value
     draftClean = Boolean(draft)
     requestAgent.checked = false
+    get('studio-skill-request-consent').checked = false
     updateButtons()
   }
 
@@ -366,19 +403,82 @@ module.exports = function setupStudioWorkbench () {
   const demoShare = get('studio-demo-share')
   const skillText = get('studio-skill-json')
   const skillDraftButton = get('studio-skill-draft')
+  const skillShareRun = get('studio-skill-share-run')
+  const skillFromRun = get('studio-skill-from-run')
   const skillSave = get('studio-skill-save')
   const skillPublish = get('studio-skill-publish')
   const skillResult = get('studio-skill-result')
+  const skillDraftPicker = get('studio-skill-draft-picker')
+  const skillLoad = get('studio-skill-load')
+  const skillExport = get('studio-skill-export')
+  const skillTest = get('studio-skill-test')
+  const skillPicker = get('studio-skill-picker')
+  const skillRun = get('studio-skill-run')
+  const skillHistory = get('studio-skill-history')
+  const skillHistoryResult = get('studio-skill-history-result')
+  function skillInputs () {
+    try { return JSON.parse(get('studio-skill-inputs').value || '{}') } catch { throw new Error('INVALID_SKILL_JSON') }
+  }
+  function selectedSkill () { return publishedSkills.get(skillPicker.value) }
+  function skillAuthorizations () {
+    const draft = get('studio-skill-request-consent').checked && draftClean && requestDrafts.get(requestChoice.value)
+    return {
+      ...(modelSelect.value && get('studio-skill-model-consent').checked && { modelId: modelSelect.value, authorizeModel: true }),
+      ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } })
+    }
+  }
+  function showPublishedScope () {
+    const selected = selectedSkill()
+    const summary = selected ? [selected.permissions.origins.join(', '), selected.permissions.tools.join(', '),
+      Object.entries(selected.inputs).map(([key, field]) => `${key} (${field.type})`).join(', ')].filter(Boolean) : []
+    get('studio-skill-scope').textContent = summary.join(' · ')
+    updateButtons()
+  }
+  async function refreshPublishedSkills (selectedId) {
+    const items = await invoke('list-published-skills', {})
+    const current = selectedId || skillPicker.value
+    publishedSkills.clear()
+    skillPicker.replaceChildren(new Option('Choose a version', ''))
+    for (const item of items) {
+      const key = item.id + '@' + item.version
+      publishedSkills.set(key, item)
+      skillPicker.append(new Option(item.name + ' · ' + item.version, key))
+    }
+    if (publishedSkills.has(current)) skillPicker.value = current
+    showPublishedScope()
+  }
+  async function refreshSkillDrafts (selectedId) {
+    const drafts = await invoke('list-skill-drafts', {})
+    const current = selectedId || skillDraftPicker.value
+    skillDraftPicker.replaceChildren(new Option('Choose a draft', ''))
+    for (const draft of drafts) skillDraftPicker.append(new Option(draft.name + ' · ' + draft.version, draft.id))
+    if (drafts.some(draft => draft.id === current)) skillDraftPicker.value = current
+    updateButtons()
+  }
+  function displaySkillRun (snapshot) {
+    sessionStorage.setItem('studio-run-id', snapshot.runId)
+    render(snapshot)
+  }
   function updateSkillButtons () {
     demoStart.disabled = requestPending || !selection || Boolean(demo?.active)
     demoStop.disabled = requestPending || !demo?.active
     demoShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
     skillDraftButton.disabled = demoShare.disabled || !demoShare.checked
+    skillShareRun.disabled = requestPending || !selection || run?.status !== 'SUCCEEDED' || !modelSelect.value
+    skillFromRun.disabled = skillShareRun.disabled || !skillShareRun.checked
     skillSave.disabled = requestPending || !skillText.value.trim()
-    skillPublish.disabled = requestPending || !selection || !skillDraft || Boolean(demo?.active)
+    const ready = !requestPending && Boolean(selection) && !demo?.active
+    skillPublish.disabled = !ready || !skillDraft
+    skillLoad.disabled = requestPending || !skillDraftPicker.value
+    skillExport.disabled = requestPending || !skillDraft
+    skillPublish.textContent = skillTrial?.passed ? 'Publish tested revision' : 'Run read-only test and publish'
+    skillTest.disabled = !ready || !skillDraft
+    skillRun.disabled = !ready || !selectedSkill()?.permissions.origins.includes(selection?.origin)
+    skillHistory.disabled = !selection || requestPending
   }
   function showSkillDraft (saved) {
     skillDraft = saved.issues ? undefined : saved
+    skillTrial = undefined
     if (saved.issues) {
       skillResult.textContent = saved.issues.map(issue => [issue.node, issue.field, issue.code].filter(Boolean).join(' · ')).join('\n')
       return
@@ -402,26 +502,63 @@ module.exports = function setupStudioWorkbench () {
     if (!demo || demo.active || !modelSelect.value || !demoShare.checked) return
     demoShare.checked = false
     showSkillDraft(await invoke('draft-skill', { id: demo.id, modelId: modelSelect.value, authorized: true }))
+    if (skillDraft) await refreshSkillDrafts(skillDraft.id)
   }))
-  skillText.addEventListener('input', () => { skillDraft = undefined; updateSkillButtons() })
+  skillShareRun.addEventListener('change', updateButtons)
+  skillFromRun.addEventListener('click', () => request(async () => {
+    if (!selection || run?.status !== 'SUCCEEDED' || !modelSelect.value || !skillShareRun.checked) return
+    skillShareRun.checked = false
+    showSkillDraft(await invoke('draft-skill-from-run', { runId: run.runId, modelId: modelSelect.value,
+      contextRef: selection.contextRef, authorized: true }))
+    if (skillDraft) await refreshSkillDrafts(skillDraft.id)
+  }))
+  skillText.addEventListener('input', () => { skillDraft = undefined; skillTrial = undefined; updateSkillButtons() })
   demoShare.addEventListener('change', updateSkillButtons)
   skillSave.addEventListener('click', () => request(async () => {
     let document
-    try { document = JSON.parse(skillText.value) } catch { throw new Error('INVALID_SKILL_JSON') }
-    showSkillDraft(await invoke('save-skill-draft', { document }))
+    try { document = JSON.parse(skillText.value) } catch { /* YAML is parsed and validated in the main process. */ }
+    showSkillDraft(await invoke('save-skill-draft', document === undefined ? { source: skillText.value } : { document }))
+    if (skillDraft) await refreshSkillDrafts(skillDraft.id)
+  }))
+  skillDraftPicker.addEventListener('change', updateButtons)
+  skillLoad.addEventListener('click', () => request(async () => {
+    showSkillDraft(await invoke('get-skill-draft', { id: skillDraftPicker.value }))
+  }))
+  skillExport.addEventListener('click', () => request(async () => {
+    const exported = await invoke('export-skill-yaml', { id: skillDraft.id, revision: skillDraft.revision })
+    skillText.value = exported.source
   }))
   skillPublish.addEventListener('click', () => request(async () => {
     if (!skillDraft || !selection) return
-    let inputs
-    try { inputs = JSON.parse(get('studio-skill-inputs').value || '{}') } catch { throw new Error('INVALID_SKILL_JSON') }
     const published = await invoke('publish-skill', {
       id: skillDraft.id,
       revision: skillDraft.revision,
       contextRef: selection.contextRef,
       approved: true,
-      inputs
+      ...(skillTrial?.passed ? { testRunId: skillTrial.runId } : { inputs: skillInputs() })
     })
     skillResult.textContent = 'Published ' + published.id + ' · ' + published.version + '\n' + JSON.stringify(published.testEvidence, null, 2)
+    await refreshPublishedSkills(published.id + '@' + published.version)
+  }))
+  skillPicker.addEventListener('change', showPublishedScope)
+  skillTest.addEventListener('click', () => request(async () => {
+    if (!skillDraft || !selection) return
+    const trial = await invoke('start-skill-test', { id: skillDraft.id, revision: skillDraft.revision,
+      contextRef: selection.contextRef, inputs: skillInputs(), authorized: true, ...skillAuthorizations() })
+    if (trial.issues) return showSkillDraft(trial)
+    skillTrial = { runId: trial.runId, passed: false }
+    displaySkillRun(trial)
+  }))
+  skillRun.addEventListener('click', () => request(async () => {
+    const selected = selectedSkill()
+    if (!selected || !selection) return
+    displaySkillRun(await invoke('start-skill', { id: selected.id, version: selected.version,
+      contextRef: selection.contextRef, inputs: skillInputs(), authorized: true, ...skillAuthorizations() }))
+  }))
+  skillHistory.addEventListener('click', () => request(async () => {
+    if (!selection) return
+    const history = await invoke('list-skill-runs', { contextRef: selection.contextRef })
+    skillHistoryResult.textContent = history.length ? JSON.stringify(history, null, 2) : 'No Skill runs for this site and profile.'
   }))
   bind.addEventListener('click', () => request(async () => {
     selection = await invoke('bind-context', {
@@ -431,6 +568,7 @@ module.exports = function setupStudioWorkbench () {
     requestCheck = undefined
     unknownRequest.replaceChildren()
     get('studio-storage-result').textContent = ''
+    skillHistoryResult.textContent = ''
     showModelScope()
     status.textContent = 'Page bound'
   }))
