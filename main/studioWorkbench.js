@@ -7,7 +7,8 @@ const studioCommandErrors = new Set([
   'MODEL_AUTHORIZATION_REQUIRED', 'MODEL_STORAGE_UNAVAILABLE', 'INVALID_MODEL_ENDPOINT', 'MODEL_ENDPOINT_BLOCKED',
   'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED',
   'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE', 'REQUEST_UNAVAILABLE',
-  'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED', 'REQUEST_RECONCILIATION_REQUIRED'
+  'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED', 'REQUEST_RECONCILIATION_REQUIRED',
+  'SKILL_UNAVAILABLE', 'SKILL_VERIFICATION_FAILED', 'STALE_SKILL_DRAFT', 'SKILL_VERSION_EXISTS'
 ])
 let studioService
 
@@ -18,6 +19,7 @@ function studioGetService () {
     const { createWorkbenchService } = require(entry)
     const { ModelSettings } = require('./dist/studio-packages/agent-runtime/model-settings.mts')
     const { RequestDrafts } = require('./dist/studio-packages/request-engine/request-drafts.mts')
+    const { SkillStore } = require('./dist/studio-packages/skills/skill-store.mts')
     const { endpointValidator } = require('./dist/studio-packages/agent-runtime/model-transport.mts')
     const fixture = process.env.BROWSER_STUDIO_MODEL_TEST_ENDPOINTS
     const validateEndpoint = endpointValidator(fixture === undefined ? undefined : JSON.parse(fixture))
@@ -26,6 +28,7 @@ function studioGetService () {
       tabs: module.exports.studioBrowserTabs,
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
+      skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
       request: options => electron.net.request(options),
       validateEndpoint
     })
@@ -86,8 +89,18 @@ const studioHandlers = {
   'workbench:send-request': 'sendRequest',
   'workbench:list-unknown-requests': 'listUnknownRequests',
   'workbench:check-unknown-request': 'checkUnknownRequest',
-  'workbench:reconcile-unknown-request': 'reconcileUnknownRequest'
+  'workbench:reconcile-unknown-request': 'reconcileUnknownRequest',
+  'workbench:start-demo': 'startDemo',
+  'workbench:stop-demo': 'stopDemo',
+  'workbench:draft-skill': 'draftSkill',
+  'workbench:save-skill-draft': 'saveSkillDraft',
+  'workbench:publish-skill': 'publishSkill'
 }
+
+ipc.on('studio-demo:action', (event, payload) => {
+  if (!studioService || event.senderFrame !== event.sender.mainFrame) return
+  try { studioService.recordDemoAction(event.sender, payload) } catch { /* Ignore malformed page event metadata. */ }
+})
 
 for (const [channel, method] of Object.entries(studioHandlers)) {
   ipc.handle(channel, async (event, args) => {

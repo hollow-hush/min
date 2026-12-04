@@ -50,7 +50,12 @@ module.exports = function setupStudioWorkbench () {
     INVALID_HEADER: 'Use ordinary business headers and valid single-line values.',
     STALE_REVISION: 'The draft changed. Select its current revision before sending.',
     REQUEST_SCOPE_DENIED: 'The request must use the bound site and session.',
-    REQUEST_RECONCILIATION_REQUIRED: 'Check the unresolved write before sending this draft again.'
+    REQUEST_RECONCILIATION_REQUIRED: 'Check the unresolved write before sending this draft again.',
+    RUN_BUSY: 'Finish the active run or demonstration first.',
+    INVALID_SKILL_JSON: 'Enter valid Skill JSON and test inputs.',
+    SKILL_VERIFICATION_FAILED: 'The bound page did not pass the Skill’s read-only test. Review the site, inputs and steps.',
+    STALE_SKILL_DRAFT: 'This Skill draft changed. Save your current revision before testing.',
+    SKILL_VERSION_EXISTS: 'This version is already published. Set a new version to publish changes.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -59,6 +64,8 @@ module.exports = function setupStudioWorkbench () {
   let selection
   let run
   let requestPending = false
+  let demo
+  let skillDraft
   let rightMargin = 0
   let bottomMargin = 0
 
@@ -105,8 +112,9 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function updateButtons () {
+    updateSkillButtons()
     bind.disabled = requestPending
-    get('studio-request-send').disabled = requestPending || !selection || !draftClean
+    get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
     requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
     get('studio-request-load-unknown').disabled = requestPending || !selection
     get('studio-request-check-unknown').disabled = requestPending || !selection || !draftClean || !unknownRequest.value
@@ -114,7 +122,7 @@ module.exports = function setupStudioWorkbench () {
       get('studio-request-confirm-' + state).disabled = requestPending || !requestCheck || !selection || requestCheck.runId !== unknownRequest.value
     }
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
-    start.disabled = requestPending || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
+    start.disabled = requestPending || Boolean(demo?.active) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) || (command === 'resume' && Boolean(run?.waiting))
     }
@@ -219,6 +227,8 @@ module.exports = function setupStudioWorkbench () {
     modeSelect.options[1].disabled = !model
     if (!model) modeSelect.value = 'analyze'
     share.checked = false
+    get('studio-demo-share').checked = false
+    get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
     get('studio-agent-consent').hidden = !model
     const fields = modeSelect.value === 'execute'
       ? 'the goal, page information, Action results and extracted fields'
@@ -349,6 +359,69 @@ module.exports = function setupStudioWorkbench () {
   get('studio-agent-check-model').addEventListener('click', () => request(async () => {
     await invoke('check-model', { id: modelSelect.value })
     status.textContent = 'Model connection verified'
+  }))
+  const demoStart = get('studio-demo-start')
+  const demoStop = get('studio-demo-stop')
+  const demoEvidence = get('studio-demo-evidence')
+  const demoShare = get('studio-demo-share')
+  const skillText = get('studio-skill-json')
+  const skillDraftButton = get('studio-skill-draft')
+  const skillSave = get('studio-skill-save')
+  const skillPublish = get('studio-skill-publish')
+  const skillResult = get('studio-skill-result')
+  function updateSkillButtons () {
+    demoStart.disabled = requestPending || !selection || Boolean(demo?.active)
+    demoStop.disabled = requestPending || !demo?.active
+    demoShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
+    skillDraftButton.disabled = demoShare.disabled || !demoShare.checked
+    skillSave.disabled = requestPending || !skillText.value.trim()
+    skillPublish.disabled = requestPending || !selection || !skillDraft || Boolean(demo?.active)
+  }
+  function showSkillDraft (saved) {
+    skillDraft = saved.issues ? undefined : saved
+    if (saved.issues) {
+      skillResult.textContent = saved.issues.map(issue => [issue.node, issue.field, issue.code].filter(Boolean).join(' · ')).join('\n')
+      return
+    }
+    skillText.value = JSON.stringify(saved.document, null, 2)
+    skillResult.textContent = 'Draft saved. Steps are unverified.'
+  }
+  demoStart.addEventListener('click', () => request(async () => {
+    if (!selection) return
+    demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true })
+    demoShare.checked = false
+    demoEvidence.textContent = 'Recording demonstration on ' + demo.origin
+  }))
+  demoStop.addEventListener('click', () => request(async () => {
+    if (!demo?.active) return
+    const evidence = await invoke('stop-demo', { id: demo.id })
+    demo = { id: demo.id, active: false }
+    demoEvidence.textContent = JSON.stringify(evidence, null, 2)
+  }))
+  skillDraftButton.addEventListener('click', () => request(async () => {
+    if (!demo || demo.active || !modelSelect.value || !demoShare.checked) return
+    demoShare.checked = false
+    showSkillDraft(await invoke('draft-skill', { id: demo.id, modelId: modelSelect.value, authorized: true }))
+  }))
+  skillText.addEventListener('input', () => { skillDraft = undefined; updateSkillButtons() })
+  demoShare.addEventListener('change', updateSkillButtons)
+  skillSave.addEventListener('click', () => request(async () => {
+    let document
+    try { document = JSON.parse(skillText.value) } catch { throw new Error('INVALID_SKILL_JSON') }
+    showSkillDraft(await invoke('save-skill-draft', { document }))
+  }))
+  skillPublish.addEventListener('click', () => request(async () => {
+    if (!skillDraft || !selection) return
+    let inputs
+    try { inputs = JSON.parse(get('studio-skill-inputs').value || '{}') } catch { throw new Error('INVALID_SKILL_JSON') }
+    const published = await invoke('publish-skill', {
+      id: skillDraft.id,
+      revision: skillDraft.revision,
+      contextRef: selection.contextRef,
+      approved: true,
+      inputs
+    })
+    skillResult.textContent = 'Published ' + published.id + ' · ' + published.version + '\n' + JSON.stringify(published.testEvidence, null, 2)
   }))
   bind.addEventListener('click', () => request(async () => {
     selection = await invoke('bind-context', {

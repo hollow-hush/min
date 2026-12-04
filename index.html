@@ -222,6 +222,20 @@
             <button id="studio-request-confirm-failure" disabled>Record confirmed failure</button>
           </details>
         </details>
+        <details class="studio-agent-model-settings">
+          <summary>Learn a Skill</summary>
+          <button id="studio-demo-start">Start demonstration on the bound tab</button>
+          <button id="studio-demo-stop" disabled>Stop demonstration</button>
+          <pre id="studio-demo-evidence" class="studio-agent-result"></pre>
+          <label><input type="checkbox" id="studio-demo-share" disabled /> Send recorded action names, site, request methods and statuses to the selected model</label>
+          <small id="studio-demo-model-endpoint"></small>
+          <button id="studio-skill-draft" disabled>Generate Skill draft</button>
+          <label for="studio-skill-json">Skill JSON</label><textarea id="studio-skill-json" rows="6" maxlength="65000"></textarea>
+          <button id="studio-skill-save" disabled>Validate and save draft</button>
+          <label for="studio-skill-inputs">Test inputs (JSON)</label><textarea id="studio-skill-inputs" rows="2" maxlength="16000" placeholder="{}"></textarea>
+          <button id="studio-skill-publish" disabled>Run read-only test and publish</button>
+          <pre id="studio-skill-result" class="studio-agent-result"></pre>
+        </details>
       </div>
       <footer aria-label="Run controls">
         <button id="studio-agent-pause" disabled>Pause</button>
