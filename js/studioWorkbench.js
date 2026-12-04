@@ -9,6 +9,9 @@ module.exports = function setupStudioWorkbench () {
   const result = get('studio-agent-result')
   const start = get('studio-agent-start')
   const bind = get('studio-bind-context')
+  const modelSelect = get('studio-agent-model')
+  const share = get('studio-agent-share')
+  const modelSettings = new Map()
   const labels = {
     CREATED: 'Preparing', READY: 'Ready', RUNNING: 'Observing page',
     WAITING_USER: 'Waiting for you', PAUSED: 'Paused', SUCCEEDED: 'Observation complete',
@@ -21,7 +24,18 @@ module.exports = function setupStudioWorkbench () {
     CONTEXT_UNAVAILABLE: 'Wait for the page to finish loading.',
     ACTION_FAILED: 'The observation did not finish. Review the page and resume.',
     INVALID_COMMAND: 'This command is unavailable for the current run.',
-    INVALID_ARGUMENTS: 'Enter a goal and bind the page before starting.'
+    INVALID_ARGUMENTS: 'Check the required fields and try again.',
+    INVALID_MODEL_ENDPOINT: 'Enter a full HTTPS API endpoint or a local loopback endpoint.',
+    MODEL_AUTHORIZATION_REQUIRED: 'Approve the selected model and data before starting.',
+    MODEL_CONFIGURATION_REQUIRED: 'Save a model with its API key before starting.',
+    MODEL_STORAGE_UNAVAILABLE: 'Secure credential storage is unavailable.',
+    MODEL_ENDPOINT_BLOCKED: 'The configured model endpoint is blocked.',
+    MODEL_AUTH_FAILED: 'The model endpoint rejected its credential.',
+    MODEL_UNAVAILABLE: 'The model endpoint could not be reached.',
+    INVALID_MODEL_RESPONSE: 'The model returned an invalid response.',
+    MODEL_BUDGET_EXCEEDED: 'The analysis reached its model call limit.',
+    RATE_LIMITED: 'The model endpoint is rate limiting requests.',
+    TIMEOUT: 'The model did not respond in time.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -52,6 +66,7 @@ module.exports = function setupStudioWorkbench () {
     resizePanel()
     if (open) {
       goal.focus()
+      refreshModels().catch(() => {})
       const runId = run?.runId || sessionStorage.getItem('studio-run-id')
       if (runId) refresh(runId)
     } else {
@@ -75,7 +90,8 @@ module.exports = function setupStudioWorkbench () {
 
   function updateButtons () {
     bind.disabled = requestPending
-    start.disabled = requestPending || !selection || !goal.value.trim()
+    get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
+    start.disabled = requestPending || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked)
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status)
     }
@@ -138,6 +154,31 @@ module.exports = function setupStudioWorkbench () {
     return response
   }
 
+  function showModelScope () {
+    const model = modelSettings.get(modelSelect.value)
+    share.checked = false
+    get('studio-agent-consent').hidden = !model
+    get('studio-agent-model-scope').textContent = model
+      ? 'Send the goal, title and site' + (selection ? ' of ' + selection.origin : '') + ' to ' + model.endpoint
+      : ''
+    updateButtons()
+  }
+
+  async function refreshModels (selectedId) {
+    const models = await invoke('list-models', {})
+    const previous = selectedId || modelSelect.value
+    modelSettings.clear()
+    modelSelect.replaceChildren(new Option('Local observation', ''))
+    for (const model of models) {
+      modelSettings.set(model.id, model)
+      const option = new Option(model.model + ' · ' + (model.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI compatible'), model.id)
+      option.disabled = !model.hasKey
+      modelSelect.append(option)
+    }
+    modelSelect.value = modelSettings.has(previous) ? previous : ''
+    showModelScope()
+  }
+
   toggle.addEventListener('click', () => show(panel.hidden))
   get('studio-agent-close').addEventListener('click', () => show(false))
   panel.addEventListener('keydown', event => {
@@ -148,16 +189,38 @@ module.exports = function setupStudioWorkbench () {
   })
   window.addEventListener('resize', resizePanel)
   goal.addEventListener('input', updateButtons)
+  modelSelect.addEventListener('change', showModelScope)
+  share.addEventListener('change', updateButtons)
+  get('studio-agent-save-model').addEventListener('click', () => request(async () => {
+    const key = get('studio-agent-api-key')
+    const model = await invoke('save-model', {
+      protocol: get('studio-agent-protocol').value,
+      endpoint: get('studio-agent-endpoint').value.trim(),
+      model: get('studio-agent-model-name').value.trim(),
+      apiKey: key.value
+    })
+    key.value = ''
+    await refreshModels(model.id)
+    status.textContent = 'Model saved'
+  }))
+  get('studio-agent-check-model').addEventListener('click', () => request(async () => {
+    await invoke('check-model', { id: modelSelect.value })
+    status.textContent = 'Model connection verified'
+  }))
   bind.addEventListener('click', () => request(async () => {
     selection = await invoke('bind-context', {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
     })
     showContext(selection)
+    showModelScope()
     status.textContent = 'Page bound'
   }))
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
-    const snapshot = await invoke('start-run', { contextRef: selection.contextRef, goal: goal.value, mode: 'analyze' })
+    const snapshot = await invoke('start-run', {
+      contextRef: selection.contextRef, goal: goal.value, mode: 'analyze',
+      ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
+    })
     selection = undefined
     sessionStorage.setItem('studio-run-id', snapshot.runId)
     render(snapshot)

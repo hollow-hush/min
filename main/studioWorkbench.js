@@ -3,7 +3,9 @@ const studioFinalStatuses = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOW
 const studioCommandErrors = new Set([
   'INVALID_ARGS', 'INVALID_ARGUMENTS', 'INVALID_CONTEXT', 'CONTEXT_UNAVAILABLE', 'CONTEXT_IN_USE',
   'CONTEXT_CLOSED', 'DOCUMENT_CHANGED', 'ORIGIN_NOT_ALLOWED', 'RUN_NOT_FOUND', 'PERMISSION_DENIED',
-  'RUN_BUSY', 'INVALID_COMMAND', 'WORKBENCH_UNAVAILABLE'
+  'RUN_BUSY', 'INVALID_COMMAND', 'WORKBENCH_UNAVAILABLE', 'MODEL_CONFIGURATION_REQUIRED',
+  'MODEL_AUTHORIZATION_REQUIRED', 'MODEL_STORAGE_UNAVAILABLE', 'INVALID_MODEL_ENDPOINT', 'MODEL_ENDPOINT_BLOCKED',
+  'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT'
 ])
 let studioService
 
@@ -12,9 +14,15 @@ function studioGetService () {
     const entry = path.join(__dirname, 'dist/studio-packages/workbench/workbench-service.mts')
     if (!fs.existsSync(entry)) throw new Error('WORKBENCH_UNAVAILABLE')
     const { createWorkbenchService } = require(entry)
+    const { ModelSettings } = require('./dist/studio-packages/agent-runtime/model-settings.mts')
+    const { endpointValidator } = require('./dist/studio-packages/agent-runtime/model-transport.mts')
+    const fixture = process.env.BROWSER_STUDIO_MODEL_TEST_ENDPOINTS
+    const validateEndpoint = endpointValidator(fixture === undefined ? undefined : JSON.parse(fixture))
     studioService = createWorkbenchService({
       filename: path.join(app.getPath('userData'), 'studio-runs.sqlite'),
-      tabs: module.exports.studioBrowserTabs
+      tabs: module.exports.studioBrowserTabs,
+      models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
+      validateEndpoint
     })
   }
   return studioService
@@ -64,7 +72,10 @@ const studioHandlers = {
   'workbench:bind-context': 'bindContext',
   'workbench:start-run': 'startRun',
   'workbench:get-run': 'getRun',
-  'workbench:command-run': 'commandRun'
+  'workbench:command-run': 'commandRun',
+  'workbench:list-models': 'listModels',
+  'workbench:save-model': 'saveModel',
+  'workbench:check-model': 'checkModel'
 }
 
 for (const [channel, method] of Object.entries(studioHandlers)) {

@@ -164,6 +164,22 @@
         </section>
         <label for="studio-agent-goal">Goal</label>
         <textarea id="studio-agent-goal" rows="2" maxlength="2000" placeholder="What should Agent observe?"></textarea>
+        <label for="studio-agent-model">Analysis provider</label>
+        <select id="studio-agent-model"><option value="">Local observation</option></select>
+        <label id="studio-agent-consent" hidden><input id="studio-agent-share" type="checkbox" /> <span id="studio-agent-model-scope"></span></label>
+        <details class="studio-agent-model-settings">
+          <summary>Model settings</summary>
+          <label for="studio-agent-protocol">Protocol</label>
+          <select id="studio-agent-protocol"><option value="openai">OpenAI compatible</option><option value="anthropic">Anthropic</option></select>
+          <label for="studio-agent-endpoint">API endpoint</label>
+          <input id="studio-agent-endpoint" type="url" maxlength="2048" />
+          <label for="studio-agent-model-name">Model ID</label>
+          <input id="studio-agent-model-name" maxlength="256" />
+          <label for="studio-agent-api-key">API key</label>
+          <input id="studio-agent-api-key" type="password" autocomplete="off" maxlength="4096" />
+          <button id="studio-agent-save-model">Save model</button>
+          <button id="studio-agent-check-model" disabled>Check selected model</button>
+        </details>
         <button id="studio-agent-start" disabled>Start observation</button>
         <div id="studio-agent-status" role="status">Ready</div>
         <div id="studio-agent-result" class="studio-agent-result"></div>
