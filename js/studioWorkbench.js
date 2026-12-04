@@ -68,7 +68,9 @@ module.exports = function setupStudioWorkbench () {
     INVALID_CURSOR: 'The site rejected the current checkpoint.',
     INVALID_PAGINATION: 'Choose one visible same-site link for the next page.',
     TABLE_HEADER_MISMATCH: 'Match each field to a unique table header.',
-    PAGE_ROWS_LIMIT: 'This page exceeds 100 rows. Narrow the row selection or page size.'
+    PAGE_ROWS_LIMIT: 'This page exceeds 100 rows. Narrow the row selection or page size.',
+    EXPORT_WRITE_FAILED: 'Could not save the file. Choose a writable location and try again.',
+    EXPORT_NO_SPACE: 'The target disk has insufficient space to finish the export.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -576,6 +578,9 @@ module.exports = function setupStudioWorkbench () {
   let dataset
   let datasetOffset = 0
   let datasetTimer
+  let exportJob
+  let exportTimer
+  const exportStatus = get('studio-export-status')
 
   function collectionRules () {
     let rules
@@ -596,6 +601,9 @@ module.exports = function setupStudioWorkbench () {
     get('studio-crawl-resume').disabled = !ready || !dataset?.canResume || dataset.active
     get('studio-dataset-prev').disabled = !ready || !dataset || datasetOffset <= 0
     get('studio-dataset-next').disabled = !ready || !dataset || datasetOffset + 100 >= dataset.count
+    get('studio-export-start').disabled = !ready || !dataset || dataset.active || exportJob?.status === 'RUNNING'
+    get('studio-export-cancel').disabled = requestPending || exportJob?.status !== 'RUNNING'
+    get('studio-cleanup-data').disabled = requestPending
   }
   function showCrawlRows (fields, rows, issues) {
     crawlResult.replaceChildren()
@@ -687,6 +695,40 @@ module.exports = function setupStudioWorkbench () {
       await readDataset()
     }))
   }
+  function showExport (snapshot) {
+    clearTimeout(exportTimer)
+    exportJob = snapshot
+    if (snapshot.status === 'SUCCEEDED') exportStatus.textContent = `${snapshot.rows} rows saved to ${snapshot.path}`
+    else if (snapshot.status === 'FAILED') exportStatus.textContent = errors[snapshot.reason] || 'Export failed.'
+    else if (snapshot.status === 'CANCELLED') exportStatus.textContent = 'Export cancelled.'
+    else {
+      exportStatus.textContent = 'Writing export…'
+      exportTimer = setTimeout(async () => {
+        try { showExport(await invoke('get-dataset-export', { id: snapshot.id })) } catch {
+          exportJob = undefined
+          exportStatus.textContent = 'Export status unavailable.'
+          updateButtons()
+        }
+      }, 350)
+    }
+    updateButtons()
+  }
+  get('studio-export-start').addEventListener('click', () => request(async () => {
+    if (!selection || !dataset) return
+    const format = get('studio-export-format').value
+    if (dataset.status !== 'COMPLETE' || dataset.reason) {
+      if (!window.confirm(`Export the current ${dataset.count} rows from this partial dataset?`)) return
+    }
+    showExport(await invoke('start-dataset-export', { contextRef: selection.contextRef, id: dataset.id, version: dataset.version, format }))
+  }))
+  get('studio-export-cancel').addEventListener('click', () => request(async () => {
+    if (exportJob?.status === 'RUNNING') showExport(await invoke('cancel-dataset-export', { id: exportJob.id }))
+  }))
+  get('studio-cleanup-data').addEventListener('click', () => request(async () => {
+    const cleanup = await invoke('cleanup-studio-data', {})
+    get('studio-cleanup-status').textContent = cleanup.cancelled ? 'Cleanup cancelled.' :
+      `${cleanup.runsDeleted} completed runs removed · ${cleanup.bodiesEvicted} network previews evicted`
+  }))
   bind.addEventListener('click', () => request(async () => {
     selection = await invoke('bind-context', {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked

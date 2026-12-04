@@ -11,7 +11,7 @@ const studioCommandErrors = new Set([
   'SKILL_UNAVAILABLE', 'SKILL_VERIFICATION_FAILED', 'STALE_SKILL_DRAFT', 'SKILL_VERSION_EXISTS',
   'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED',
   'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
-  'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH'
+  'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE'
 ])
 let studioService
 
@@ -35,6 +35,27 @@ function studioGetService () {
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
       skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
       datasets: new DatasetStore(path.join(app.getPath('userData'), 'studio-datasets.sqlite')),
+      exports: {
+        journal: path.join(app.getPath('userData'), 'studio-export-journal'),
+        csvRow: columns => require('papaparse').unparse([columns], { escapeFormulae: /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/ }),
+        createWorkbook: stream => new (require('exceljs').stream.xlsx.WorkbookWriter)({ stream })
+      },
+      chooseDatasetDestination: async (owner, { defaultPath, format }) => {
+        const window = studioWindow(owner)
+        if (!window) throw new Error('PERMISSION_DENIED')
+        const choice = await dialog.showSaveDialog(window.win, { title: 'Export dataset', defaultPath, filters: [{ name: format.toUpperCase(), extensions: [format] }] })
+        return choice.canceled ? undefined : choice.filePath
+      },
+      confirmDataCleanup: async owner => {
+        const window = studioWindow(owner)
+        if (!window) return false
+        const choice = await dialog.showMessageBox(window.win, {
+          title: 'Clean up local records', type: 'question', buttons: ['Cancel', 'Clean up'], defaultId: 0, cancelId: 0,
+          message: 'Remove completed run records older than 30 days and evict excess network response previews?',
+          detail: 'Waiting and unknown runs, saved datasets, published Skills and exported files are kept.'
+        })
+        return choice.response === 1
+      },
       skillYaml: {
         parse: source => {
           const document = yaml.parseDocument(source, { version: '1.2', schema: 'core', merge: false,
@@ -126,7 +147,11 @@ const studioHandlers = {
   'workbench:pause-crawl': 'pauseCrawl',
   'workbench:resume-crawl': 'resumeCrawl',
   'workbench:list-datasets': 'listDatasets',
-  'workbench:get-dataset': 'getDataset'
+  'workbench:get-dataset': 'getDataset',
+  'workbench:start-dataset-export': 'startDatasetExport',
+  'workbench:get-dataset-export': 'getDatasetExport',
+  'workbench:cancel-dataset-export': 'cancelDatasetExport',
+  'workbench:cleanup-studio-data': 'cleanupStudioData'
 }
 
 ipc.on('studio-demo:action', (event, payload) => {

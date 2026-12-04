@@ -264,6 +264,16 @@
           <div id="studio-crawl-result" class="studio-agent-result"></div>
           <button id="studio-dataset-prev" disabled>Previous rows</button>
           <button id="studio-dataset-next" disabled>Next rows</button>
+          <label for="studio-export-format">Export format</label>
+          <select id="studio-export-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">XLSX</option></select>
+          <button id="studio-export-start" disabled>Export selected version</button>
+          <button id="studio-export-cancel" disabled>Cancel export</button>
+          <p id="studio-export-status" role="status"></p>
+        </details>
+        <details>
+          <summary>Local data</summary>
+          <button id="studio-cleanup-data">Clean up retained run records</button>
+          <p id="studio-cleanup-status" role="status"></p>
         </details>
       </div>
       <footer aria-label="Run controls">
