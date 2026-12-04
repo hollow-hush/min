@@ -52,12 +52,16 @@ function studioTrackCreatedTab (contents, tabId, page, requestedPartition, reque
   }
   function didLoadInitialPage () {
     if (studioOrigin(page.getURL()) !== pending.origin) return pending.reject(new Error('PERMISSION_DENIED'))
-    pending.resolve(studioTabTarget(contents, tabId))
+    pending.resolve({ ...studioTabTarget(contents, tabId), initialStatus })
   }
+  let initialStatus
+  function recordInitialStatus (_event, _url, status) { initialStatus = status }
   page.on('will-redirect', allowInitialOrigin)
+  page.on('did-navigate', recordInitialStatus)
   page.once('did-finish-load', didLoadInitialPage)
   pending.cleanup = () => {
     page.removeListener('will-redirect', allowInitialOrigin)
+    page.removeListener('did-navigate', recordInitialStatus)
     page.removeListener('did-finish-load', didLoadInitialPage)
   }
 }

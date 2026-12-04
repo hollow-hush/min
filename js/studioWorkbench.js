@@ -61,7 +61,14 @@ module.exports = function setupStudioWorkbench () {
     SKILL_TOOL_VERSION_CHANGED: 'A required tool version has changed. Test and publish a new Skill version.',
     SKILL_INVALID_OUTPUT: 'The Skill did not return valid output.',
     SKILL_LOOP_LIMIT: 'The Skill reached its loop limit.',
-    SKILL_STEP_LIMIT: 'The Skill reached its step limit.'
+    SKILL_STEP_LIMIT: 'The Skill reached its step limit.',
+    INVALID_CRAWL_RULES: 'Check the source, fields, pagination, limits and deduplication rules.',
+    INVALID_CRAWL_SOURCE: 'The source did not return a supported set of rows.',
+    CRAWL_SCOPE_DENIED: 'The collection source must stay within the bound site and profile.',
+    INVALID_CURSOR: 'The site rejected the current checkpoint.',
+    INVALID_PAGINATION: 'Choose one visible same-site link for the next page.',
+    TABLE_HEADER_MISMATCH: 'Match each field to a unique table header.',
+    PAGE_ROWS_LIMIT: 'This page exceeds 100 rows. Narrow the row selection or page size.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -123,6 +130,7 @@ module.exports = function setupStudioWorkbench () {
 
   function updateButtons () {
     updateSkillButtons()
+    updateCrawlButtons()
     bind.disabled = requestPending
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
     requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
@@ -560,6 +568,125 @@ module.exports = function setupStudioWorkbench () {
     const history = await invoke('list-skill-runs', { contextRef: selection.contextRef })
     skillHistoryResult.textContent = history.length ? JSON.stringify(history, null, 2) : 'No Skill runs for this site and profile.'
   }))
+  const crawlRules = get('studio-crawl-rules')
+  const datasetPicker = get('studio-dataset-picker')
+  const crawlStatus = get('studio-crawl-status')
+  const crawlResult = get('studio-crawl-result')
+  let crawlPreview
+  let dataset
+  let datasetOffset = 0
+  let datasetTimer
+
+  function collectionRules () {
+    let rules
+    try { rules = JSON.parse(crawlRules.value) } catch { throw new Error('INVALID_CRAWL_RULES') }
+    if (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw new Error('INVALID_CRAWL_RULES')
+    const draft = draftClean && requestDrafts.get(requestChoice.value)
+    if (rules.source?.kind === 'json' && !rules.requestDraft && draft) {
+      rules.requestDraft = { id: draft.id, revision: draft.revision }
+    }
+    return rules
+  }
+  function updateCrawlButtons () {
+    const ready = !requestPending && Boolean(selection) && !demo?.active
+    get('studio-crawl-preview').disabled = !ready || !crawlRules.value.trim()
+    get('studio-crawl-start').disabled = !ready || !crawlPreview
+    get('studio-dataset-list').disabled = !ready
+    get('studio-crawl-pause').disabled = !ready || !dataset?.active
+    get('studio-crawl-resume').disabled = !ready || !dataset?.canResume || dataset.active
+    get('studio-dataset-prev').disabled = !ready || !dataset || datasetOffset <= 0
+    get('studio-dataset-next').disabled = !ready || !dataset || datasetOffset + 100 >= dataset.count
+  }
+  function showCrawlRows (fields, rows, issues) {
+    crawlResult.replaceChildren()
+    const table = document.createElement('table')
+    const headings = table.createTHead().insertRow()
+    for (const { name } of fields) {
+      const heading = document.createElement('th')
+      heading.scope = 'col'
+      heading.textContent = name
+      headings.append(heading)
+    }
+    const body = table.createTBody()
+    for (const row of rows) {
+      const cells = body.insertRow()
+      for (const { name } of fields) cells.insertCell().textContent = String(row[name] ?? '—')
+    }
+    crawlResult.append(table)
+    for (const issue of issues.slice(0, 25)) {
+      const item = document.createElement('p')
+      item.textContent = [issue.page && 'Page ' + issue.page, 'Row ' + issue.row, issue.field, issue.code].filter(Boolean).join(' · ')
+      crawlResult.append(item)
+    }
+  }
+  async function refreshDatasets (selectedId) {
+    const contextRef = selection?.contextRef
+    if (!contextRef) return
+    const datasets = await invoke('list-datasets', { contextRef })
+    if (selection?.contextRef !== contextRef) return
+    const previous = selectedId || datasetPicker.value
+    datasetPicker.replaceChildren(new Option('Choose a dataset', ''))
+    for (const item of datasets) datasetPicker.append(new Option(`${item.count} rows · ${item.rules.source.selector} · ${item.id.slice(0, 8)}`, item.id))
+    if (datasets.some(item => item.id === previous)) datasetPicker.value = previous
+  }
+  async function readDataset () {
+    clearTimeout(datasetTimer)
+    const contextRef = selection?.contextRef
+    const id = datasetPicker.value
+    if (!contextRef || !id) return
+    const result = await invoke('get-dataset', { contextRef, id, offset: datasetOffset })
+    if (selection?.contextRef !== contextRef || datasetPicker.value !== id) return
+    dataset = result.dataset
+    crawlStatus.textContent = `${dataset.active ? 'Collecting' : dataset.status} · ${dataset.pages} pages · ${dataset.count} rows · ${dataset.duplicates} duplicates · ${dataset.issueCount} issues` +
+      (dataset.reason ? ' · ' + (errors[dataset.reason] || dataset.reason) : '')
+    showCrawlRows(dataset.rules.fields, result.rows, result.issues)
+    updateButtons()
+    if (dataset.active && !panel.hidden) datasetTimer = setTimeout(() => readDataset().catch(() => {}), 400)
+  }
+  function resetCrawlContext () {
+    clearTimeout(datasetTimer)
+    dataset = undefined
+    datasetOffset = 0
+    crawlPreview = undefined
+    datasetPicker.replaceChildren(new Option('Choose a dataset', ''))
+    crawlResult.replaceChildren()
+    crawlStatus.textContent = ''
+  }
+  crawlRules.addEventListener('input', () => { crawlPreview = undefined; updateButtons() })
+  requestChoice.addEventListener('change', () => { crawlPreview = undefined; updateButtons() })
+  get('studio-crawl-preview').addEventListener('click', () => request(async () => {
+    if (!selection) return
+    const rules = collectionRules()
+    const sample = await invoke('preview-crawl', { contextRef: selection.contextRef, rules })
+    crawlPreview = sample.truncated ? undefined : JSON.stringify(rules)
+    crawlStatus.textContent = sample.truncated ? errors.PAGE_ROWS_LIMIT : `Preview · ${sample.rows.length} rows · ${sample.issues.length} field issues`
+    showCrawlRows(sample.fields, sample.rows, sample.issues)
+  }))
+  get('studio-crawl-start').addEventListener('click', () => request(async () => {
+    if (!selection) return
+    const rules = collectionRules()
+    if (JSON.stringify(rules) !== crawlPreview) throw new Error('INVALID_CRAWL_RULES')
+    const started = await invoke('start-crawl', { contextRef: selection.contextRef, rules, authorized: true })
+    datasetOffset = 0
+    await refreshDatasets(started.id)
+    await readDataset()
+  }))
+  datasetPicker.addEventListener('change', () => request(async () => {
+    datasetOffset = 0
+    dataset = undefined
+    await readDataset()
+  }))
+  get('studio-dataset-list').addEventListener('click', () => request(async () => { await refreshDatasets(); await readDataset() }))
+  for (const [control, change] of [['prev', -100], ['next', 100]]) {
+    get('studio-dataset-' + control).addEventListener('click', () => request(async () => { datasetOffset += change; await readDataset() }))
+  }
+  for (const command of ['pause', 'resume']) {
+    get('studio-crawl-' + command).addEventListener('click', () => request(async () => {
+      if (!selection || !dataset) return
+      await invoke(command + '-crawl', { contextRef: selection.contextRef, id: dataset.id, ...(command === 'resume' && { authorized: true }) })
+      await readDataset()
+    }))
+  }
   bind.addEventListener('click', () => request(async () => {
     selection = await invoke('bind-context', {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
@@ -569,6 +696,8 @@ module.exports = function setupStudioWorkbench () {
     unknownRequest.replaceChildren()
     get('studio-storage-result').textContent = ''
     skillHistoryResult.textContent = ''
+    resetCrawlContext()
+    await refreshDatasets()
     showModelScope()
     status.textContent = 'Page bound'
   }))

@@ -9,7 +9,9 @@ const studioCommandErrors = new Set([
   'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE', 'REQUEST_UNAVAILABLE',
   'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED', 'REQUEST_RECONCILIATION_REQUIRED',
   'SKILL_UNAVAILABLE', 'SKILL_VERIFICATION_FAILED', 'STALE_SKILL_DRAFT', 'SKILL_VERSION_EXISTS',
-  'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED'
+  'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED',
+  'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
+  'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH'
 ])
 let studioService
 
@@ -21,6 +23,7 @@ function studioGetService () {
     const { ModelSettings } = require('./dist/studio-packages/agent-runtime/model-settings.mts')
     const { RequestDrafts } = require('./dist/studio-packages/request-engine/request-drafts.mts')
     const { SkillStore } = require('./dist/studio-packages/skills/skill-store.mts')
+    const { DatasetStore } = require('./dist/studio-packages/crawler/dataset-store.mts')
     const yaml = require('yaml')
     const { endpointValidator } = require('./dist/studio-packages/agent-runtime/model-transport.mts')
     const fixture = process.env.BROWSER_STUDIO_MODEL_TEST_ENDPOINTS
@@ -31,6 +34,7 @@ function studioGetService () {
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
       skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
+      datasets: new DatasetStore(path.join(app.getPath('userData'), 'studio-datasets.sqlite')),
       skillYaml: {
         parse: source => {
           const document = yaml.parseDocument(source, { version: '1.2', schema: 'core', merge: false,
@@ -116,7 +120,13 @@ const studioHandlers = {
   'workbench:list-published-skills': 'listPublishedSkills',
   'workbench:start-skill': 'startSkill',
   'workbench:start-skill-test': 'startSkillTest',
-  'workbench:list-skill-runs': 'listSkillRuns'
+  'workbench:list-skill-runs': 'listSkillRuns',
+  'workbench:preview-crawl': 'previewCrawl',
+  'workbench:start-crawl': 'startCrawl',
+  'workbench:pause-crawl': 'pauseCrawl',
+  'workbench:resume-crawl': 'resumeCrawl',
+  'workbench:list-datasets': 'listDatasets',
+  'workbench:get-dataset': 'getDataset'
 }
 
 ipc.on('studio-demo:action', (event, payload) => {

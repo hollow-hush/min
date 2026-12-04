@@ -250,6 +250,21 @@
           <pre id="studio-skill-history-result" class="studio-agent-result"></pre>
           <pre id="studio-skill-result" class="studio-agent-result"></pre>
         </details>
+        <details>
+          <summary>Collect data</summary>
+          <label for="studio-crawl-rules">Collection rules (JSON)</label>
+          <textarea id="studio-crawl-rules" rows="7" maxlength="16000" placeholder='{"source":{"kind":"table","selector":"#items"},"fields":[{"name":"id","type":"string","required":true,"location":"ID"}],"pagination":{"kind":"link","selector":"a.next"},"dedupe":["id"],"maxPages":10,"maxRecords":500,"intervalMs":1000}'></textarea>
+          <button id="studio-crawl-preview" disabled>Preview sample</button>
+          <button id="studio-crawl-start" disabled>Collect with reviewed rules</button>
+          <label for="studio-dataset-picker">Dataset in the bound site</label><select id="studio-dataset-picker"></select>
+          <button id="studio-dataset-list" disabled>Refresh datasets</button>
+          <button id="studio-crawl-pause" disabled>Pause</button>
+          <button id="studio-crawl-resume" disabled>Resume from checkpoint</button>
+          <p id="studio-crawl-status" role="status"></p>
+          <div id="studio-crawl-result" class="studio-agent-result"></div>
+          <button id="studio-dataset-prev" disabled>Previous rows</button>
+          <button id="studio-dataset-next" disabled>Next rows</button>
+        </details>
       </div>
       <footer aria-label="Run controls">
         <button id="studio-agent-pause" disabled>Pause</button>
