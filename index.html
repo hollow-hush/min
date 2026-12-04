@@ -164,7 +164,9 @@
         </section>
         <label for="studio-agent-goal">Goal</label>
         <textarea id="studio-agent-goal" rows="2" maxlength="2000" placeholder="What should Agent observe?"></textarea>
-        <label for="studio-agent-model">Analysis provider</label>
+        <label for="studio-agent-mode">Run mode</label>
+        <select id="studio-agent-mode"><option value="analyze">Analyze</option><option value="execute" disabled>Execute (model required)</option></select>
+        <label for="studio-agent-model">Model provider</label>
         <select id="studio-agent-model"><option value="">Local observation</option></select>
         <label id="studio-agent-consent" hidden><input id="studio-agent-share" type="checkbox" /> <span id="studio-agent-model-scope"></span></label>
         <details class="studio-agent-model-settings">
@@ -183,6 +185,7 @@
         <button id="studio-agent-start" disabled>Start observation</button>
         <div id="studio-agent-status" role="status">Ready</div>
         <div id="studio-agent-result" class="studio-agent-result"></div>
+        <section id="studio-agent-waiting" hidden aria-live="polite"></section>
       </div>
       <footer aria-label="Run controls">
         <button id="studio-agent-pause" disabled>Pause</button>

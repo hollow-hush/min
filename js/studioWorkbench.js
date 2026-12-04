@@ -8,6 +8,7 @@ module.exports = function setupStudioWorkbench () {
   const contextLabel = get('studio-agent-context')
   const result = get('studio-agent-result')
   const start = get('studio-agent-start')
+  const modeSelect = get('studio-agent-mode')
   const bind = get('studio-bind-context')
   const modelSelect = get('studio-agent-model')
   const share = get('studio-agent-share')
@@ -20,6 +21,7 @@ module.exports = function setupStudioWorkbench () {
   const errors = {
     INVALID_CONTEXT: 'Select an open web page and bind it again.',
     DOCUMENT_CHANGED: 'The page changed. Bind the current page again.',
+    SESSION_EXPIRED: 'Sign in on the bound page and then resume.',
     CONTEXT_IN_USE: 'This page already has an active run.',
     CONTEXT_UNAVAILABLE: 'Wait for the page to finish loading.',
     ACTION_FAILED: 'The observation did not finish. Review the page and resume.',
@@ -91,9 +93,9 @@ module.exports = function setupStudioWorkbench () {
   function updateButtons () {
     bind.disabled = requestPending
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
-    start.disabled = requestPending || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked)
+    start.disabled = requestPending || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
     for (const [command, states] of Object.entries(commandStates)) {
-      get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status)
+      get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) || (command === 'resume' && Boolean(run?.waiting))
     }
   }
 
@@ -105,6 +107,11 @@ module.exports = function setupStudioWorkbench () {
     if (errors[snapshot.reason]) status.textContent += ' · ' + errors[snapshot.reason]
     if (!selection) showContext(snapshot.context)
     result.replaceChildren()
+    if (snapshot.plan?.length) {
+      const plan = document.createElement('p')
+      plan.textContent = 'Next actions · ' + snapshot.plan.join(' → ')
+      result.append(plan)
+    }
     for (const step of snapshot.steps) {
       const row = document.createElement('div')
       row.className = 'studio-agent-step'
@@ -119,6 +126,37 @@ module.exports = function setupStudioWorkbench () {
       const text = document.createElement('p')
       text.textContent = snapshot.result.text
       result.append(text)
+    }
+    const data = snapshot.data
+    if (data) {
+      const summary = document.createElement('p')
+      summary.textContent = [data.origin, data.source.kind, data.source.selector].join(' · ')
+      result.append(summary)
+      const table = document.createElement('table')
+      const head = table.createTHead().insertRow()
+      for (const field of data.fields) {
+        const th = document.createElement('th')
+        th.scope = 'col'
+        th.textContent = field.name + ' (' + field.type + ')'
+        head.append(th)
+      }
+      const body = table.createTBody()
+      for (const item of data.rows) {
+        const row = body.insertRow()
+        for (const field of data.fields) row.insertCell().textContent = String(item[field.name] ?? '—')
+      }
+      result.append(table)
+      for (const issue of data.issues) {
+        const detail = document.createElement('p')
+        detail.textContent = 'Row ' + issue.row + ' · ' + issue.field + ' · ' +
+          (issue.code === 'REQUIRED' ? 'Required value missing' : 'Invalid field type')
+        result.append(detail)
+      }
+    }
+    const waiting = get('studio-agent-waiting'); waiting.replaceChildren(); waiting.hidden = !snapshot.waiting
+    if (snapshot.waiting) {
+      const detail = document.createElement('p'); detail.textContent = [snapshot.waiting.action, snapshot.waiting.origin, JSON.stringify(snapshot.waiting.args)].filter(Boolean).join(' · '); waiting.append(detail)
+      const confirm = document.createElement('button'); confirm.textContent = 'Confirm this action'; confirm.addEventListener('click', () => request(async () => render(await invoke('command-run', {runId: snapshot.runId, command: 'confirm', waitingRef: snapshot.waiting.id})))); waiting.append(confirm)
     }
     updateButtons()
   }
@@ -156,10 +194,15 @@ module.exports = function setupStudioWorkbench () {
 
   function showModelScope () {
     const model = modelSettings.get(modelSelect.value)
+    modeSelect.options[1].disabled = !model
+    if (!model) modeSelect.value = 'analyze'
     share.checked = false
     get('studio-agent-consent').hidden = !model
+    const fields = modeSelect.value === 'execute'
+      ? 'the goal, page information, Action results and extracted fields'
+      : 'the goal, title and site'
     get('studio-agent-model-scope').textContent = model
-      ? 'Send the goal, title and site' + (selection ? ' of ' + selection.origin : '') + ' to ' + model.endpoint
+      ? 'Send ' + fields + (selection ? ' from ' + selection.origin : '') + ' to ' + model.endpoint
       : ''
     updateButtons()
   }
@@ -190,6 +233,7 @@ module.exports = function setupStudioWorkbench () {
   window.addEventListener('resize', resizePanel)
   goal.addEventListener('input', updateButtons)
   modelSelect.addEventListener('change', showModelScope)
+  modeSelect.addEventListener('change', showModelScope)
   share.addEventListener('change', updateButtons)
   get('studio-agent-save-model').addEventListener('click', () => request(async () => {
     const key = get('studio-agent-api-key')
@@ -218,7 +262,7 @@ module.exports = function setupStudioWorkbench () {
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
     const snapshot = await invoke('start-run', {
-      contextRef: selection.contextRef, goal: goal.value, mode: 'analyze',
+      contextRef: selection.contextRef, goal: goal.value, mode: modeSelect.value,
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })
     selection = undefined

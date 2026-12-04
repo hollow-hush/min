@@ -5,7 +5,7 @@ const studioCommandErrors = new Set([
   'CONTEXT_CLOSED', 'DOCUMENT_CHANGED', 'ORIGIN_NOT_ALLOWED', 'RUN_NOT_FOUND', 'PERMISSION_DENIED',
   'RUN_BUSY', 'INVALID_COMMAND', 'WORKBENCH_UNAVAILABLE', 'MODEL_CONFIGURATION_REQUIRED',
   'MODEL_AUTHORIZATION_REQUIRED', 'MODEL_STORAGE_UNAVAILABLE', 'INVALID_MODEL_ENDPOINT', 'MODEL_ENDPOINT_BLOCKED',
-  'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT'
+  'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED'
 ])
 let studioService
 
@@ -35,10 +35,7 @@ function studioTrustedSender (event) {
 
 function studioTrackRun (owner, snapshot) {
   if (!snapshot?.runId || !Number.isSafeInteger(snapshot.eventSeq) || studioFinalStatuses.has(snapshot.status)) return
-  const active = studioSubscribers.get(snapshot.runId)
-  if (active) {
-    active.eventSeq = Math.max(active.eventSeq, snapshot.eventSeq)
-  } else {
+  if (!studioSubscribers.has(snapshot.runId)) {
     studioSubscribers.set(snapshot.runId, { owner, eventSeq: snapshot.eventSeq, checking: false })
   }
 }
