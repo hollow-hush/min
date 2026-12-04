@@ -159,7 +159,9 @@ const studioHandlers = {
   'workbench:save-schedule': 'saveSchedule',
   'workbench:list-schedules': 'listSchedules',
   'workbench:disable-schedule': 'disableSchedule',
-  'workbench:open-scheduled-run': 'openScheduledRun'
+  'workbench:open-scheduled-run': 'openScheduledRun',
+  'workbench:studio-diagnostics': 'studioDiagnostics',
+  'workbench:revoke-run-authorization': 'revokeRunAuthorization'
 }
 
 ipc.on('studio-demo:action', (event, payload) => {

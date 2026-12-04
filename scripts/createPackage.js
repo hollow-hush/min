@@ -95,7 +95,8 @@ module.exports = function (platform, extraOptions) {
     },
     win: {
       target: 'dir',
-      icon: 'icons/icon256.ico'
+      icon: 'icons/icon256.ico',
+      ...(extraOptions.editExecutable === false && { signAndEditExecutable: false })
     },
     mac: {
       icon: 'icons/icon.icns',
@@ -137,18 +138,22 @@ module.exports = function (platform, extraOptions) {
     asar: false,
     afterPack: afterPack,
     publish: null,
+    ...(platform === 'win32' && extraOptions.installer && {
+      nsis: { artifactName: 'Browser-Agent-Studio-${version}-${arch}-Setup.${ext}' }
+    }),
     /*
     Rebuilding native modules that use nan is currently broken for Electron 32+: https://github.com/nodejs/nan/issues/973
     This breaks PDFJS -> canvas, which causes packaging to fail.
     Luckily for us, we don't actually use this functionality in PDFJS, and this is the only native module in the build,
     so we can just disable rebuilding entirely. However, we may need to find a better solution in the future.
     */
-    npmRebuild: false
+    npmRebuild: false,
+    ...(extraOptions.electronDist && { electronDist: path.resolve(extraOptions.electronDist) })
   }
 
   const target = (function () {
     if (platform == 'win32') {
-      return Platform.WINDOWS.createTarget(['dir'], extraOptions.arch)
+      return Platform.WINDOWS.createTarget([extraOptions.installer ? 'nsis' : 'dir'], extraOptions.arch)
     } else if (platform == 'linux') {
       return Platform.LINUX.createTarget(['dir'], extraOptions.arch)
     } else if (platform == 'mac') {

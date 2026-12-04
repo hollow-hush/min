@@ -79,7 +79,8 @@ module.exports = function setupStudioWorkbench () {
     PREVIOUS_RUN_PENDING: 'Previous run still needs attention',
     MISSED: 'Missed trigger skipped',
     NOT_UNATTENDED: 'Missed trigger requires user action',
-    SCHEDULE_CONTEXT_UNAVAILABLE: 'No authorized page was available'
+    SCHEDULE_CONTEXT_UNAVAILABLE: 'No authorized page was available',
+    AUTHORIZATION_REVOKED: 'Run authorization revoked.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -145,6 +146,7 @@ module.exports = function setupStudioWorkbench () {
     get('studio-schedule-preview').disabled = requestPending
     get('studio-schedule-save').disabled = requestPending || !selection || !selectedSkill() || !schedulePreview || schedulePreview.nextAt === null
     get('studio-schedule-refresh').disabled = requestPending || !selection
+    get('studio-diagnostics-load').disabled = requestPending
     bind.disabled = requestPending
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
     requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
@@ -431,6 +433,17 @@ module.exports = function setupStudioWorkbench () {
   const skillSave = get('studio-skill-save')
   const skillPublish = get('studio-skill-publish')
   const skillResult = get('studio-skill-result')
+  const graphRoot = get('studio-graph-editor')
+  const graphButton = get('studio-graph-open')
+  const graph = require('studioSkillGraph.js')(graphRoot, {
+    onChange (document) {
+      skillText.value = JSON.stringify(document, null, 2)
+      skillDraft = undefined
+      skillTrial = undefined
+      skillResult.textContent = 'Graph changed. Validate and save the draft.'
+      updateButtons()
+    }
+  })
   const skillDraftPicker = get('studio-skill-draft-picker')
   const skillLoad = get('studio-skill-load')
   const skillExport = get('studio-skill-export')
@@ -556,6 +569,7 @@ module.exports = function setupStudioWorkbench () {
     skillPublish.disabled = !ready || !skillDraft
     skillLoad.disabled = requestPending || !skillDraftPicker.value
     skillExport.disabled = requestPending || !skillDraft
+    graphButton.disabled = requestPending || !skillText.value.trim()
     skillPublish.textContent = skillTrial?.passed ? 'Publish tested revision' : 'Run read-only test and publish'
     skillTest.disabled = !ready || !skillDraft
     skillRun.disabled = !ready || !selectedSkill()?.permissions.origins.includes(selection?.origin)
@@ -566,9 +580,13 @@ module.exports = function setupStudioWorkbench () {
     skillTrial = undefined
     if (saved.issues) {
       skillResult.textContent = saved.issues.map(issue => [issue.node, issue.field, issue.code].filter(Boolean).join(' · ')).join('\n')
+      if (!graphRoot.hidden) {
+        try { graph.show(JSON.parse(skillText.value), saved.issues) } catch { /* The source may be invalid YAML. */ }
+      }
       return
     }
     skillText.value = JSON.stringify(saved.document, null, 2)
+    if (!graphRoot.hidden) graph.show(saved.document)
     skillResult.textContent = 'Draft saved. Steps are unverified.'
   }
   demoStart.addEventListener('click', () => request(async () => {
@@ -597,7 +615,30 @@ module.exports = function setupStudioWorkbench () {
       contextRef: selection.contextRef, authorized: true }))
     if (skillDraft) await refreshSkillDrafts(skillDraft.id)
   }))
-  skillText.addEventListener('input', () => { skillDraft = undefined; skillTrial = undefined; updateSkillButtons() })
+  skillText.addEventListener('input', () => {
+    skillDraft = undefined
+    skillTrial = undefined
+    graphRoot.hidden = true
+    graphButton.setAttribute('aria-expanded', 'false')
+    graphButton.textContent = 'Open graph editor'
+    updateSkillButtons()
+  })
+  graphButton.setAttribute('aria-expanded', 'false')
+  graphButton.addEventListener('click', () => request(async () => {
+    if (!graphRoot.hidden) {
+      graphRoot.hidden = true
+      graphButton.setAttribute('aria-expanded', 'false')
+      graphButton.textContent = 'Open graph editor'
+      return
+    }
+    let document
+    try { document = JSON.parse(skillText.value) } catch { document = skillDraft?.document }
+    if (!document) throw new Error('INVALID_SKILL_JSON')
+    graph.show(document)
+    graphRoot.hidden = false
+    graphButton.setAttribute('aria-expanded', 'true')
+    graphButton.textContent = 'Close graph editor'
+  }))
   demoShare.addEventListener('change', updateSkillButtons)
   skillSave.addEventListener('click', () => request(async () => {
     let document
@@ -804,6 +845,35 @@ module.exports = function setupStudioWorkbench () {
     get('studio-cleanup-status').textContent = cleanup.cancelled ? 'Cleanup cancelled.' :
       `${cleanup.runsDeleted} completed runs removed · ${cleanup.bodiesEvicted} network previews evicted`
   }))
+  async function showDiagnostics () {
+    const scope = get('studio-diagnostics-scope')
+    const history = get('studio-diagnostics-runs')
+    const { scope: { origin, profileId }, history: runs } = await invoke('studio-diagnostics', selection ? { contextRef: selection.contextRef } : {})
+    scope.textContent = `${origin} · Profile ${profileId}`
+    history.replaceChildren()
+    for (const item of runs) {
+      const entry = document.createElement('details')
+      const summary = document.createElement('summary')
+      summary.textContent = [item.goal, item.source, item.skill?.version, item.status].filter(Boolean).join(' · ')
+      entry.append(summary)
+      const detail = document.createElement('pre')
+      detail.textContent = [errors[item.reason] || item.reason, ...item.steps.map(step => `${step.action} · ${step.status}`)].filter(Boolean).join('\n')
+      if (detail.textContent) entry.append(detail)
+      if (item.revocable) {
+        const revoke = document.createElement('button')
+        revoke.textContent = 'Revoke run authorization'
+        revoke.addEventListener('click', () => request(async () => {
+          const snapshot = await invoke('revoke-run-authorization', { runId: item.runId })
+          if (run?.runId === snapshot.runId) render(snapshot)
+          await showDiagnostics()
+        }))
+        entry.append(revoke)
+      }
+      history.append(entry)
+    }
+    if (!history.childNodes.length) history.textContent = 'No recent tasks in this site and profile.'
+  }
+  get('studio-diagnostics-load').addEventListener('click', () => request(showDiagnostics))
   bind.addEventListener('click', () => request(async () => {
     selection = await invoke('bind-context', {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
@@ -816,6 +886,8 @@ module.exports = function setupStudioWorkbench () {
     resetCrawlContext()
     scheduleList.replaceChildren()
     schedulePreview = undefined
+    get('studio-diagnostics-scope').textContent = ''
+    get('studio-diagnostics-runs').replaceChildren()
     await refreshSchedules()
     await refreshDatasets()
     showModelScope()

@@ -237,6 +237,8 @@
           <label for="studio-skill-json">Skill JSON or YAML</label><textarea id="studio-skill-json" rows="6" maxlength="65000"></textarea>
           <button id="studio-skill-save" disabled>Validate and save draft</button>
           <button id="studio-skill-export" disabled>Show saved draft as YAML</button>
+          <button id="studio-graph-open" aria-controls="studio-graph-editor" disabled>Open graph editor</button>
+          <section id="studio-graph-editor" class="studio-skill-graph" aria-label="Skill graph editor" hidden></section>
           <label for="studio-skill-inputs">Skill inputs (JSON)</label><textarea id="studio-skill-inputs" rows="2" maxlength="16000" placeholder="{}"></textarea>
           <label><input type="checkbox" id="studio-skill-model-consent" /> Send decision prompts and tool statuses to the selected model</label>
           <label><input type="checkbox" id="studio-skill-request-consent" /> Allow the saved request revision selected above</label>
@@ -283,6 +285,9 @@
           <summary>Local data</summary>
           <button id="studio-cleanup-data">Clean up retained run records</button>
           <p id="studio-cleanup-status" role="status"></p>
+          <button id="studio-diagnostics-load">Show current site and recent tasks</button>
+          <p id="studio-diagnostics-scope" role="status"></p>
+          <div id="studio-diagnostics-runs" class="studio-agent-result"></div>
         </details>
       </div>
       <footer aria-label="Run controls">
