@@ -7,7 +7,7 @@ const studioCommandErrors = new Set([
   'MODEL_AUTHORIZATION_REQUIRED', 'MODEL_STORAGE_UNAVAILABLE', 'INVALID_MODEL_ENDPOINT', 'MODEL_ENDPOINT_BLOCKED',
   'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED',
   'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE', 'REQUEST_UNAVAILABLE',
-  'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED'
+  'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED', 'REQUEST_RECONCILIATION_REQUIRED'
 ])
 let studioService
 
@@ -83,7 +83,10 @@ const studioHandlers = {
   'workbench:read-site-storage': 'readSiteStorage',
   'workbench:list-requests': 'listRequests',
   'workbench:save-request': 'saveRequest',
-  'workbench:send-request': 'sendRequest'
+  'workbench:send-request': 'sendRequest',
+  'workbench:list-unknown-requests': 'listUnknownRequests',
+  'workbench:check-unknown-request': 'checkUnknownRequest',
+  'workbench:reconcile-unknown-request': 'reconcileUnknownRequest'
 }
 
 for (const [channel, method] of Object.entries(studioHandlers)) {

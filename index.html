@@ -213,6 +213,14 @@
           <button id="studio-request-send" disabled>Send saved request</button>
           <label><input id="studio-request-agent" type="checkbox" /> Offer this saved draft to the Agent</label>
           <pre id="studio-request-result" class="studio-agent-result"></pre>
+          <details class="studio-agent-model-settings">
+            <summary>Uncertain request results</summary>
+            <button id="studio-request-load-unknown">Find unresolved requests on this site</button>
+            <label for="studio-request-unknown">Unresolved run</label><select id="studio-request-unknown"></select>
+            <button id="studio-request-check-unknown">Check with the selected GET or HEAD draft</button>
+            <button id="studio-request-confirm-success" disabled>Record confirmed success</button>
+            <button id="studio-request-confirm-failure" disabled>Record confirmed failure</button>
+          </details>
         </details>
       </div>
       <footer aria-label="Run controls">

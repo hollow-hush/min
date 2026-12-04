@@ -16,6 +16,8 @@ module.exports = function setupStudioWorkbench () {
   const requestDrafts = new Map()
   const requestChoice = get('studio-request-choice')
   const requestAgent = get('studio-request-agent')
+  const unknownRequest = get('studio-request-unknown')
+  let requestCheck
   let draftClean = false
   const labels = {
     CREATED: 'Preparing', READY: 'Ready', RUNNING: 'Observing page',
@@ -47,7 +49,8 @@ module.exports = function setupStudioWorkbench () {
     INVALID_DRAFT: 'Check the request URL, method, fields and body.',
     INVALID_HEADER: 'Use ordinary business headers and valid single-line values.',
     STALE_REVISION: 'The draft changed. Select its current revision before sending.',
-    REQUEST_SCOPE_DENIED: 'The request must use the bound site and session.'
+    REQUEST_SCOPE_DENIED: 'The request must use the bound site and session.',
+    REQUEST_RECONCILIATION_REQUIRED: 'Check the unresolved write before sending this draft again.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -105,6 +108,11 @@ module.exports = function setupStudioWorkbench () {
     bind.disabled = requestPending
     get('studio-request-send').disabled = requestPending || !selection || !draftClean
     requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
+    get('studio-request-load-unknown').disabled = requestPending || !selection
+    get('studio-request-check-unknown').disabled = requestPending || !selection || !draftClean || !unknownRequest.value
+    for (const state of ['success', 'failure']) {
+      get('studio-request-confirm-' + state).disabled = requestPending || !requestCheck || !selection || requestCheck.runId !== unknownRequest.value
+    }
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
     start.disabled = requestPending || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
     for (const [command, states] of Object.entries(commandStates)) {
@@ -296,8 +304,36 @@ module.exports = function setupStudioWorkbench () {
     const draft = requestDrafts.get(requestChoice.value)
     if (!draft || !draftClean || !selection) return
     const response = await invoke('send-request', { id: draft.id, revision: draft.revision, contextRef: selection.contextRef, authorized: true })
+    get('studio-request-result').textContent = response.code === 'REQUEST_RECONCILIATION_REQUIRED'
+      ? errors.REQUEST_RECONCILIATION_REQUIRED : JSON.stringify(response, null, 2)
+  }))
+  unknownRequest.addEventListener('change', () => { requestCheck = undefined; updateButtons() })
+  get('studio-request-load-unknown').addEventListener('click', () => request(async () => {
+    if (!selection) return
+    const records = await invoke('list-unknown-requests', { contextRef: selection.contextRef })
+    unknownRequest.replaceChildren(...records.map(item => new Option(item.goal + ' · ' + item.runId.slice(0, 8), item.runId)))
+    requestCheck = undefined
+    if (!records.length) get('studio-request-result').textContent = 'No unresolved requests on this site'
+  }))
+  get('studio-request-check-unknown').addEventListener('click', () => request(async () => {
+    const draft = requestDrafts.get(requestChoice.value)
+    if (!selection || !draft) return
+    const runId = unknownRequest.value
+    const response = await invoke('check-unknown-request', {
+      runId, contextRef: selection.contextRef, draft: { id: draft.id, revision: draft.revision }
+    })
+    requestCheck = response.checkRef ? { runId, checkRef: response.checkRef } : undefined
     get('studio-request-result').textContent = JSON.stringify(response, null, 2)
   }))
+  for (const [button, outcome] of [['success', 'SUCCEEDED'], ['failure', 'FAILED']]) {
+    get('studio-request-confirm-' + button).addEventListener('click', () => request(async () => {
+      if (!selection || !requestCheck) return
+      await invoke('reconcile-unknown-request', { ...requestCheck, contextRef: selection.contextRef, outcome })
+      unknownRequest.querySelector('option:checked')?.remove()
+      requestCheck = undefined
+      get('studio-request-result').textContent = outcome === 'SUCCEEDED' ? 'Confirmed success recorded' : 'Confirmed failure recorded'
+    }))
+  }
   get('studio-agent-save-model').addEventListener('click', () => request(async () => {
     const key = get('studio-agent-api-key')
     const model = await invoke('save-model', {
@@ -319,6 +355,8 @@ module.exports = function setupStudioWorkbench () {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
     })
     showContext(selection)
+    requestCheck = undefined
+    unknownRequest.replaceChildren()
     get('studio-storage-result').textContent = ''
     showModelScope()
     status.textContent = 'Page bound'
