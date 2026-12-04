@@ -6,7 +6,8 @@ const studioCommandErrors = new Set([
   'RUN_BUSY', 'INVALID_COMMAND', 'WORKBENCH_UNAVAILABLE', 'MODEL_CONFIGURATION_REQUIRED',
   'MODEL_AUTHORIZATION_REQUIRED', 'MODEL_STORAGE_UNAVAILABLE', 'INVALID_MODEL_ENDPOINT', 'MODEL_ENDPOINT_BLOCKED',
   'MODEL_AUTH_FAILED', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_RESPONSE', 'RATE_LIMITED', 'TIMEOUT', 'SESSION_EXPIRED',
-  'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE'
+  'NETWORK_UNAVAILABLE', 'INVALID_STORAGE_QUERY', 'STORAGE_VALUE_TOO_LARGE', 'REQUEST_UNAVAILABLE',
+  'INVALID_DRAFT', 'INVALID_HEADER', 'STALE_REVISION', 'MISSING_VARIABLE', 'REQUEST_SCOPE_DENIED'
 ])
 let studioService
 
@@ -16,6 +17,7 @@ function studioGetService () {
     if (!fs.existsSync(entry)) throw new Error('WORKBENCH_UNAVAILABLE')
     const { createWorkbenchService } = require(entry)
     const { ModelSettings } = require('./dist/studio-packages/agent-runtime/model-settings.mts')
+    const { RequestDrafts } = require('./dist/studio-packages/request-engine/request-drafts.mts')
     const { endpointValidator } = require('./dist/studio-packages/agent-runtime/model-transport.mts')
     const fixture = process.env.BROWSER_STUDIO_MODEL_TEST_ENDPOINTS
     const validateEndpoint = endpointValidator(fixture === undefined ? undefined : JSON.parse(fixture))
@@ -23,6 +25,8 @@ function studioGetService () {
       filename: path.join(app.getPath('userData'), 'studio-runs.sqlite'),
       tabs: module.exports.studioBrowserTabs,
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
+      requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
+      request: options => electron.net.request(options),
       validateEndpoint
     })
   }
@@ -76,7 +80,10 @@ const studioHandlers = {
   'workbench:check-model': 'checkModel',
   'workbench:list-network': 'listNetwork',
   'workbench:get-network': 'getNetwork',
-  'workbench:read-site-storage': 'readSiteStorage'
+  'workbench:read-site-storage': 'readSiteStorage',
+  'workbench:list-requests': 'listRequests',
+  'workbench:save-request': 'saveRequest',
+  'workbench:send-request': 'sendRequest'
 }
 
 for (const [channel, method] of Object.entries(studioHandlers)) {

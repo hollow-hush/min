@@ -13,6 +13,10 @@ module.exports = function setupStudioWorkbench () {
   const modelSelect = get('studio-agent-model')
   const share = get('studio-agent-share')
   const modelSettings = new Map()
+  const requestDrafts = new Map()
+  const requestChoice = get('studio-request-choice')
+  const requestAgent = get('studio-request-agent')
+  let draftClean = false
   const labels = {
     CREATED: 'Preparing', READY: 'Ready', RUNNING: 'Observing page',
     WAITING_USER: 'Waiting for you', PAUSED: 'Paused', SUCCEEDED: 'Observation complete',
@@ -39,7 +43,11 @@ module.exports = function setupStudioWorkbench () {
     RATE_LIMITED: 'The model endpoint is rate limiting requests.',
     TIMEOUT: 'The model did not respond in time.',
     NETWORK_UNAVAILABLE: 'Network evidence is unavailable for this run.',
-    INVALID_STORAGE_QUERY: 'Enter an allowed, non-sensitive storage key.'
+    INVALID_STORAGE_QUERY: 'Enter an allowed, non-sensitive storage key.',
+    INVALID_DRAFT: 'Check the request URL, method, fields and body.',
+    INVALID_HEADER: 'Use ordinary business headers and valid single-line values.',
+    STALE_REVISION: 'The draft changed. Select its current revision before sending.',
+    REQUEST_SCOPE_DENIED: 'The request must use the bound site and session.'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
@@ -71,6 +79,7 @@ module.exports = function setupStudioWorkbench () {
     if (open) {
       goal.focus()
       refreshModels().catch(() => {})
+      refreshRequests().catch(() => {})
       const runId = run?.runId || sessionStorage.getItem('studio-run-id')
       if (runId) refresh(runId)
     } else {
@@ -94,6 +103,8 @@ module.exports = function setupStudioWorkbench () {
 
   function updateButtons () {
     bind.disabled = requestPending
+    get('studio-request-send').disabled = requestPending || !selection || !draftClean
+    requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
     start.disabled = requestPending || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
     for (const [command, states] of Object.entries(commandStates)) {
@@ -158,7 +169,7 @@ module.exports = function setupStudioWorkbench () {
     }
     const waiting = get('studio-agent-waiting'); waiting.replaceChildren(); waiting.hidden = !snapshot.waiting
     if (snapshot.waiting) {
-      const detail = document.createElement('p'); detail.textContent = [snapshot.waiting.action, snapshot.waiting.origin, JSON.stringify(snapshot.waiting.args)].filter(Boolean).join(' · '); waiting.append(detail)
+      const detail = document.createElement('p'); detail.textContent = [snapshot.waiting.action, snapshot.waiting.origin, JSON.stringify(snapshot.waiting.summary || snapshot.waiting.args)].filter(Boolean).join(' · '); waiting.append(detail)
       const confirm = document.createElement('button'); confirm.textContent = 'Confirm this action'; confirm.addEventListener('click', () => request(async () => render(await invoke('command-run', {runId: snapshot.runId, command: 'confirm', waitingRef: snapshot.waiting.id})))); waiting.append(confirm)
     }
     updateButtons()
@@ -225,6 +236,30 @@ module.exports = function setupStudioWorkbench () {
     showModelScope()
   }
 
+  function showDraft () {
+    const draft = requestDrafts.get(requestChoice.value)
+    for (const [key, value] of Object.entries({
+      title: draft?.title || '', url: draft?.url || '', method: draft?.method || 'GET', body: draft?.body || '',
+      headers: JSON.stringify(draft?.headers || {}, null, 2), variables: JSON.stringify(draft?.variables || {}, null, 2)
+    })) get('studio-request-' + key).value = value
+    draftClean = Boolean(draft)
+    requestAgent.checked = false
+    updateButtons()
+  }
+
+  async function refreshRequests (selectedId) {
+    const drafts = await invoke('list-requests', {})
+    const previous = selectedId || requestChoice.value
+    requestDrafts.clear()
+    requestChoice.replaceChildren(new Option('New draft', ''))
+    for (const draft of drafts) {
+      requestDrafts.set(draft.id, draft)
+      requestChoice.append(new Option(draft.title + ' · v' + draft.revision, draft.id))
+    }
+    requestChoice.value = requestDrafts.has(previous) ? previous : ''
+    showDraft()
+  }
+
   toggle.addEventListener('click', () => show(panel.hidden))
   get('studio-agent-close').addEventListener('click', () => show(false))
   panel.addEventListener('keydown', event => {
@@ -238,6 +273,31 @@ module.exports = function setupStudioWorkbench () {
   modelSelect.addEventListener('change', showModelScope)
   modeSelect.addEventListener('change', showModelScope)
   share.addEventListener('change', updateButtons)
+  requestChoice.addEventListener('change', showDraft)
+  for (const key of ['title', 'url', 'method', 'headers', 'body', 'variables']) {
+    get('studio-request-' + key).addEventListener('input', () => {
+      draftClean = false
+      requestAgent.checked = false
+      updateButtons()
+    })
+  }
+  get('studio-request-save').addEventListener('click', () => request(async () => {
+    const draft = Object.fromEntries(['title', 'url', 'method', 'headers', 'body', 'variables'].map(key => [key, get('studio-request-' + key).value]))
+    try {
+      draft.headers = JSON.parse(draft.headers)
+      draft.variables = JSON.parse(draft.variables)
+    } catch { throw new Error('INVALID_DRAFT') }
+    const previous = requestDrafts.get(requestChoice.value)
+    const saved = await invoke('save-request', { draft, ...(previous && { expected: { id: previous.id, revision: previous.revision } }) })
+    await refreshRequests(saved.id)
+    get('studio-request-result').textContent = 'Saved revision ' + saved.revision
+  }))
+  get('studio-request-send').addEventListener('click', () => request(async () => {
+    const draft = requestDrafts.get(requestChoice.value)
+    if (!draft || !draftClean || !selection) return
+    const response = await invoke('send-request', { id: draft.id, revision: draft.revision, contextRef: selection.contextRef, authorized: true })
+    get('studio-request-result').textContent = JSON.stringify(response, null, 2)
+  }))
   get('studio-agent-save-model').addEventListener('click', () => request(async () => {
     const key = get('studio-agent-api-key')
     const model = await invoke('save-model', {
@@ -265,9 +325,11 @@ module.exports = function setupStudioWorkbench () {
   }))
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
+    const draft = modeSelect.value === 'execute' && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
     const snapshot = await invoke('start-run', {
       contextRef: selection.contextRef, goal: goal.value, mode: modeSelect.value,
       recordNetwork: get('studio-agent-record-network').checked,
+      ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })
     selection = undefined

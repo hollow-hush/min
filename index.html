@@ -200,6 +200,20 @@
           <div id="studio-network-requests"></div>
           <pre id="studio-network-result" class="studio-agent-result"></pre>
         </details>
+        <details id="studio-requests" class="studio-agent-model-settings">
+          <summary>Request drafts</summary>
+          <label for="studio-request-choice">Draft</label><select id="studio-request-choice"></select>
+          <label for="studio-request-title">Name</label><input id="studio-request-title" maxlength="200" />
+          <label for="studio-request-url">URL</label><input id="studio-request-url" maxlength="4096" />
+          <label for="studio-request-method">Method</label><select id="studio-request-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+          <label for="studio-request-headers">Headers (JSON)</label><textarea id="studio-request-headers" rows="2">{}</textarea>
+          <label for="studio-request-body">Body</label><textarea id="studio-request-body" rows="2"></textarea>
+          <label for="studio-request-variables">Variables (JSON)</label><textarea id="studio-request-variables" rows="2">{}</textarea>
+          <button id="studio-request-save">Save draft</button>
+          <button id="studio-request-send" disabled>Send saved request</button>
+          <label><input id="studio-request-agent" type="checkbox" /> Offer this saved draft to the Agent</label>
+          <pre id="studio-request-result" class="studio-agent-result"></pre>
+        </details>
       </div>
       <footer aria-label="Run controls">
         <button id="studio-agent-pause" disabled>Pause</button>
