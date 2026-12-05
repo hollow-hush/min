@@ -141,7 +141,11 @@
         <div id="tabs-inner" role="tablist" class="has-thin-scrollbar"></div>
       </div>
       <div class="navbar-right-actions">
-        <button id="studio-agent-toggle" class="navbar-action-button theme-text-color" aria-controls="studio-agent-panel" aria-expanded="false">Agent</button>
+        <button id="studio-agent-toggle" class="navbar-action-button theme-text-color" aria-controls="studio-agent-panel" aria-expanded="false">
+          <span class="studio-toggle-mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="10" cy="10" r="6.1"></circle><circle cx="10" cy="10" r="1.7" fill="currentColor" stroke="none"></circle><path d="M10 1.9v2.4M10 15.7v2.4M1.9 10h2.4M15.7 10h2.4" stroke-linecap="round" opacity=".55"></path></svg></span>
+          <span class="studio-toggle-label">助手</span>
+          <span class="studio-toggle-state" aria-hidden="true"></span>
+        </button>
         <button
           id="add-tab-button"
           class="navbar-action-button i carbon:add"
@@ -151,149 +155,349 @@
       </div>
     </div>
 
-    <aside id="studio-agent-panel" class="studio-agent-panel" aria-labelledby="studio-agent-heading" hidden>
-      <header>
-        <strong id="studio-agent-heading">Page analysis</strong>
-        <button id="studio-agent-close" aria-label="Close Agent">×</button>
+    <aside id="studio-agent-panel" class="studio-agent-panel" aria-labelledby="studio-agent-heading" data-state="READY" hidden>
+      <header class="studio-agent-header">
+        <div class="studio-agent-brand">
+          <span class="studio-agent-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35">
+              <circle cx="12" cy="12" r="8.2"></circle>
+              <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"></circle>
+              <path d="M12 1.8v3.1M12 19.1v3.1M1.8 12h3.1M19.1 12h3.1" stroke-linecap="round" opacity=".55"></path>
+            </svg>
+          </span>
+          <div class="studio-agent-title">
+            <strong id="studio-agent-heading"><span>Studio</span> <em>Agent</em></strong>
+            <small>浏览器工作台</small>
+          </div>
+        </div>
+        <div class="studio-agent-header-actions">
+          <button id="studio-open-settings" class="studio-icon-button studio-settings-toggle" type="button" aria-label="设置" title="设置" aria-controls="studio-settings" aria-expanded="false">
+            <i class="i carbon:settings" aria-hidden="true"></i>
+          </button>
+          <button id="studio-agent-close" class="studio-icon-button" aria-label="关闭 Agent" title="关闭 Agent (Esc)">
+            <i class="i carbon:close" aria-hidden="true"></i>
+          </button>
+        </div>
       </header>
       <div class="studio-agent-content">
-        <section class="studio-agent-context" aria-label="Page context">
-          <div id="studio-agent-context">No page bound</div>
-          <label><input id="studio-include-selection" type="checkbox" /> Include selected text</label>
-          <button id="studio-bind-context">Bind current tab</button>
-          <label><input id="studio-agent-record-network" type="checkbox" /> Record network evidence for this run</label>
-          <details>
-            <summary>Read a site storage key</summary>
-            <label for="studio-storage-key">Key</label><input id="studio-storage-key" maxlength="80" />
-            <select id="studio-storage-area" aria-label="Site storage area"><option value="local">Local storage</option><option value="session">Session storage</option></select>
-            <button id="studio-storage-read">Read key</button>
-            <p id="studio-storage-result"></p>
-          </details>
+        <div id="studio-agent-main" class="studio-agent-main">
+          <section class="studio-chat-context" aria-labelledby="studio-context-heading">
+            <div class="studio-chat-context-head">
+              <span class="studio-eyebrow" id="studio-context-heading"><span class="studio-index">01</span> 当前页面</span>
+              <span class="studio-section-note" id="studio-context-note">未绑定</span>
+            </div>
+            <div class="studio-chat-context-body">
+              <div id="studio-agent-context" class="studio-context-body">
+                <strong>未绑定页面</strong>
+                <span class="studio-context-origin">先绑定一个标签页，Agent 才能看到页面内容。</span>
+              </div>
+              <div class="studio-chat-context-actions">
+                <label class="studio-check"><input id="studio-include-selection" type="checkbox" /><span>包含选中文本</span></label>
+                <button id="studio-bind-context" class="studio-button studio-button-secondary studio-button-small"><i class="i carbon:add" aria-hidden="true"></i><span>绑定当前页</span></button>
+              </div>
+            </div>
+          </section>
+
+          <section class="studio-chat-thread-shell" aria-label="对话">
+            <div id="studio-chat-thread" class="studio-chat-thread" role="log" aria-live="polite">
+              <div id="studio-chat-welcome" class="studio-chat-welcome">
+                <span class="studio-chat-welcome-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35">
+                    <circle cx="12" cy="12" r="8.2"></circle>
+                    <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"></circle>
+                    <path d="M12 1.8v3.1M12 19.1v3.1M1.8 12h3.1M19.1 12h3.1" stroke-linecap="round" opacity=".55"></path>
+                  </svg>
+                </span>
+                <h3>你好，我是 Studio Agent</h3>
+                <p id="studio-chat-welcome-copy">先绑定当前页面，然后用一句话告诉我你想观察、提取或执行什么。</p>
+                <div class="studio-chat-suggestions">
+                  <button type="button" class="studio-suggestion" data-studio-goal="总结当前页面的主要内容">总结当前页面</button>
+                  <button type="button" class="studio-suggestion" data-studio-goal="提取页面中的表格数据">提取表格</button>
+                  <button type="button" class="studio-suggestion" data-studio-goal="检查页面上的异常或缺失字段">检查异常</button>
+                </div>
+              </div>
+              <div id="studio-agent-result" class="studio-agent-result"></div>
+              <section id="studio-agent-waiting" class="studio-waiting" hidden aria-live="polite"></section>
+              <span id="studio-activity-note" class="studio-sr-only"></span>
+            </div>
+          </section>
+
+          <section class="studio-chat-composer" aria-label="目标输入">
+            <div class="studio-chat-composer-box">
+              <label class="studio-sr-only" for="studio-agent-goal">目标</label>
+              <textarea id="studio-agent-goal" class="studio-goal" rows="2" maxlength="2000" placeholder="告诉 Agent 要观察或执行什么…"></textarea>
+              <div class="studio-chat-composer-toolbar">
+                <div class="studio-chat-selects">
+                  <label class="studio-chat-select" for="studio-agent-model"><span>模型</span><select id="studio-agent-model"><option value="">本地观察</option></select></label>
+                </div>
+                <button id="studio-agent-start" class="studio-button studio-button-primary studio-send" disabled>
+                  <span id="studio-start-label">开始</span><i class="i carbon:arrow-up-right" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="studio-chat-composer-foot">
+                <button id="studio-open-model-settings" class="studio-text-button" type="button"><i class="i carbon:settings" aria-hidden="true"></i><span>模型设置</span></button>
+                <span class="studio-section-note" id="studio-goal-count">0 / 2000</span>
+              </div>
+              <label id="studio-agent-consent" class="studio-consent" hidden><input id="studio-agent-share" type="checkbox" /><span id="studio-agent-model-scope"></span></label>
+              <div class="studio-status-line">
+                <span class="studio-status-dot" aria-hidden="true"></span>
+                <span id="studio-agent-status" role="status" data-state="READY">就绪</span>
+              </div>
+              <p class="studio-keyboard-hint"><kbd>Ctrl</kbd><kbd>Enter</kbd> 开始 <span>·</span> <kbd>Esc</kbd> 收起</p>
+            </div>
+          </section>
+        </div>
+
+        <section id="studio-settings" class="studio-settings" aria-labelledby="studio-settings-heading" hidden>
+          <div class="studio-settings-top">
+            <button id="studio-settings-back" class="studio-settings-back" type="button">
+              <i class="i carbon:chevron-left" aria-hidden="true"></i><span>返回 Agent</span>
+            </button>
+            <span class="studio-settings-kicker">偏好设置</span>
+          </div>
+          <header class="studio-settings-header">
+            <h2 id="studio-settings-heading">设置</h2>
+            <p>模型、运行、Skill、调度与数据。配置只保存在这台电脑上。</p>
+          </header>
+          <p id="studio-settings-status" class="studio-settings-status" role="status" hidden></p>
+          <div class="studio-settings-groups">
+            <details id="studio-settings-model" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:settings" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>模型与连接</strong><small>接口、密钥与连接检查</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <label for="studio-agent-protocol">协议</label>
+                <select id="studio-agent-protocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select>
+                <label for="studio-agent-endpoint">API 地址</label>
+                <input id="studio-agent-endpoint" type="url" maxlength="2048" placeholder="https://api.deepseek.com/anthropic" />
+                <p class="studio-note">可填服务根地址，连接时自动补全协议路径：Anthropic 使用 /v1/messages，OpenAI 使用 /v1/chat/completions。协议需与地址匹配。</p>
+                <label for="studio-agent-model-name">模型 ID</label>
+                <input id="studio-agent-model-name" maxlength="256" placeholder="gpt-4.1-mini" />
+                <label for="studio-agent-api-key">API 密钥</label>
+                <input id="studio-agent-api-key" type="password" autocomplete="off" maxlength="4096" placeholder="只写入本机安全存储" />
+                <div class="studio-button-row">
+                  <button id="studio-agent-save-model" class="studio-button studio-button-secondary">保存模型</button>
+                  <button id="studio-agent-check-model" class="studio-button studio-button-secondary" disabled>检查连接</button>
+                </div>
+                <span class="studio-settings-subhead">已保存模型</span>
+                <div id="studio-model-list" class="studio-model-list" role="list"></div>
+                <p class="studio-note">密钥保存在本机安全存储中，不会写入运行记录，也不会发给页面。</p>
+              </div>
+            </details>
+
+            <details id="studio-settings-run" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:flow" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>运行与网络</strong><small>网络证据与运行选项</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <label class="studio-check"><input id="studio-agent-record-network" type="checkbox" /><span>记录本次运行的网络证据</span></label>
+                <details id="studio-network" class="studio-disclosure" hidden>
+                  <summary>网络请求</summary>
+                  <div class="studio-disclosure-body studio-form-stack">
+                    <button id="studio-network-refresh" class="studio-button studio-button-secondary">刷新请求</button>
+                    <div id="studio-network-requests" class="studio-request-list"></div>
+                    <pre id="studio-network-result" class="studio-code"></pre>
+                  </div>
+                </details>
+                <p class="studio-note">网络证据只对本次运行生效，并在保存前脱敏。</p>
+              </div>
+            </details>
+
+            <details id="studio-requests" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:send" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>请求草稿</strong><small>保存、发送与未决结果</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <span class="studio-settings-subhead">请求内容</span>
+                <label for="studio-request-choice">草稿</label><select id="studio-request-choice"></select>
+                <label for="studio-request-title">名称</label><input id="studio-request-title" maxlength="200" />
+                <label for="studio-request-url">URL</label><input id="studio-request-url" maxlength="4096" />
+                <label for="studio-request-method">方法</label><select id="studio-request-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+                <label for="studio-request-headers">请求头（JSON）</label><textarea id="studio-request-headers" rows="2">{}</textarea>
+                <label for="studio-request-body">请求体</label><textarea id="studio-request-body" rows="2"></textarea>
+                <label for="studio-request-variables">变量（JSON）</label><textarea id="studio-request-variables" rows="2">{}</textarea>
+                <div class="studio-button-row">
+                  <button id="studio-request-save" class="studio-button studio-button-secondary">保存草稿</button>
+                  <button id="studio-request-send" class="studio-button studio-button-accent" disabled>发送已保存请求</button>
+                </div>
+                <label class="studio-check"><input id="studio-request-agent" type="checkbox" /><span>将此草稿提供给 Agent</span></label>
+                <pre id="studio-request-result" class="studio-code"></pre>
+                <span class="studio-settings-subhead">未决结果</span>
+                <details class="studio-disclosure">
+                  <summary>未决请求结果</summary>
+                  <div class="studio-disclosure-body studio-form-stack">
+                    <button id="studio-request-load-unknown" class="studio-button studio-button-secondary">查找本站未决请求</button>
+                    <label for="studio-request-unknown">未决运行</label><select id="studio-request-unknown"></select>
+                    <button id="studio-request-check-unknown" class="studio-button studio-button-secondary" disabled>用选中的 GET 或 HEAD 草稿检查</button>
+                    <div class="studio-button-row">
+                      <button id="studio-request-confirm-success" disabled>记录成功</button>
+                      <button id="studio-request-confirm-failure" disabled>记录失败</button>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </details>
+
+            <details id="studio-settings-skill" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:magic-wand" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>Skill 工作台</strong><small>演示、编译、发布与运行</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <span class="studio-settings-subhead">演示录制</span>
+                <div class="studio-button-row">
+                  <button id="studio-demo-start" class="studio-button studio-button-secondary">开始录制演示</button>
+                  <button id="studio-demo-stop" class="studio-button studio-button-secondary" disabled>停止演示</button>
+                </div>
+                <pre id="studio-demo-evidence" class="studio-code"></pre>
+                <details id="studio-demo-flow-details" class="studio-disclosure" hidden>
+                  <summary>请求流与 curl</summary>
+                  <div class="studio-disclosure-body">
+                    <p class="studio-note">流程已脱敏：不包含 Cookie、Authorization、查询值、请求体值或签名；{{…}} 占位符需要在运行时提供。</p>
+                    <pre id="studio-demo-flow-curl" class="studio-code"></pre>
+                    <div id="studio-demo-flow-parameters" class="studio-flow-parameters"></div>
+                  </div>
+                </details>
+                <label class="studio-check"><input type="checkbox" id="studio-demo-share" disabled /><span>发送录制的动作名称、站点、请求方法和状态到所选模型</span></label>
+                <small id="studio-demo-model-endpoint" class="studio-note"></small>
+                <span class="studio-settings-subhead">草稿与发布</span>
+                <button id="studio-skill-draft" class="studio-button studio-button-secondary" disabled>生成 Skill 草稿</button>
+                <label class="studio-check"><input type="checkbox" id="studio-skill-share-run" disabled /><span>发送已完成运行的动作名称、状态和输出字段名到所选模型</span></label>
+                <button id="studio-skill-from-run" class="studio-button studio-button-secondary" disabled>从当前已完成的运行生成草稿</button>
+                <label for="studio-skill-draft-picker">已保存草稿</label>
+                <div class="studio-input-action">
+                  <select id="studio-skill-draft-picker"></select>
+                  <button id="studio-skill-load" class="studio-button studio-button-secondary" disabled>打开草稿</button>
+                </div>
+                <label for="studio-skill-json">Skill JSON 或 YAML</label>
+                <textarea id="studio-skill-json" rows="8" maxlength="65000" spellcheck="false"></textarea>
+                <div class="studio-button-row">
+                  <button id="studio-skill-save" class="studio-button studio-button-secondary" disabled>校验并保存草稿</button>
+                  <button id="studio-skill-export" class="studio-button studio-button-secondary" disabled>以 YAML 显示已保存草稿</button>
+                </div>
+                <button id="studio-graph-open" class="studio-button studio-button-secondary" aria-controls="studio-graph-editor" disabled>打开图编辑器</button>
+                <section id="studio-graph-editor" class="studio-skill-graph" aria-label="Skill 图编辑器" hidden></section>
+                <label for="studio-skill-inputs">Skill 输入（JSON）</label>
+                <textarea id="studio-skill-inputs" rows="2" maxlength="16000" placeholder="{}"></textarea>
+                <label class="studio-check"><input type="checkbox" id="studio-skill-model-consent" /><span>发送决策提示和工具状态到所选模型</span></label>
+                <label class="studio-check"><input type="checkbox" id="studio-skill-request-consent" /><span>允许上方选中的已保存请求版本</span></label>
+                <button id="studio-skill-publish" class="studio-button studio-button-accent" disabled>运行只读测试并发布</button>
+                <p class="studio-note">草稿可能改动站点数据时，请使用测试页面或测试记录。</p>
+                <button id="studio-skill-test" class="studio-button studio-button-secondary" disabled>在绑定页面上测试已保存草稿</button>
+                <span class="studio-settings-subhead">已发布 Skill</span>
+                <label for="studio-skill-picker">已发布 Skill</label>
+                <select id="studio-skill-picker"></select>
+                <small id="studio-skill-scope" class="studio-note"></small>
+                <button id="studio-skill-run" class="studio-button studio-button-accent" disabled>在绑定页面上启动 Skill</button>
+                <button id="studio-skill-history" class="studio-button studio-button-secondary" disabled>刷新此页面的 Skill 历史</button>
+                <pre id="studio-skill-history-result" class="studio-code"></pre>
+                <pre id="studio-skill-result" class="studio-code"></pre>
+              </div>
+            </details>
+
+            <details id="studio-settings-schedules" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:calendar" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>本地调度</strong><small>定时运行与漏跑处理</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <p class="studio-note">仅当浏览器打开且电脑唤醒时运行；关闭 Min 或离线可能错过触发。漏跑可跳过，或只补跑最近一次。</p>
+                <label for="studio-schedule-timezone">IANA 时区</label><input id="studio-schedule-timezone" placeholder="Asia/Shanghai" />
+                <label for="studio-schedule-rule">规则（JSON）</label><textarea id="studio-schedule-rule" rows="3">{"kind":"daily","time":"09:00"}</textarea>
+                <label for="studio-schedule-missed">漏跑处理</label><select id="studio-schedule-missed"><option value="skip">跳过</option><option value="latest">仅补跑最近一次</option></select>
+                <div class="studio-button-row">
+                  <button id="studio-schedule-preview" class="studio-button studio-button-secondary">预览下一次运行</button>
+                  <button id="studio-schedule-save" class="studio-button studio-button-accent" disabled>保存调度</button>
+                </div>
+                <button id="studio-schedule-refresh" class="studio-button studio-button-secondary" disabled>刷新调度</button>
+                <div id="studio-schedule-list" class="studio-list"></div>
+                <p id="studio-schedule-result" class="studio-note" role="status"></p>
+              </div>
+            </details>
+
+            <details id="studio-settings-crawl" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:data-table" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>数据采集</strong><small>分页规则、数据集与导出</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <span class="studio-settings-subhead">采集规则</span>
+                <label for="studio-crawl-rules">采集规则（JSON）</label>
+                <textarea id="studio-crawl-rules" rows="7" maxlength="16000" spellcheck="false" placeholder='{"source":{"kind":"table","selector":"#items"},"fields":[{"name":"id","type":"string","required":true,"location":"ID"}],"pagination":{"kind":"link","selector":"a.next"},"dedupe":["id"],"maxPages":10,"maxRecords":500,"intervalMs":1000}'></textarea>
+                <div class="studio-button-row">
+                  <button id="studio-crawl-preview" class="studio-button studio-button-secondary" disabled>预览样本</button>
+                  <button id="studio-crawl-start" class="studio-button studio-button-accent" disabled>按已复核规则采集</button>
+                </div>
+                <span class="studio-settings-subhead">数据集</span>
+                <label for="studio-dataset-picker">绑定站点中的数据集</label><select id="studio-dataset-picker"></select>
+                <button id="studio-dataset-list" class="studio-button studio-button-secondary" disabled>刷新数据集</button>
+                <div class="studio-button-row">
+                  <button id="studio-crawl-pause" class="studio-button studio-button-secondary" disabled>暂停</button>
+                  <button id="studio-crawl-resume" class="studio-button studio-button-secondary" disabled>从检查点继续</button>
+                </div>
+                <p id="studio-crawl-status" class="studio-note" role="status"></p>
+                <div id="studio-crawl-result" class="studio-data-result"></div>
+                <div class="studio-button-row">
+                  <button id="studio-dataset-prev" class="studio-button studio-button-secondary" disabled>上一页行</button>
+                  <button id="studio-dataset-next" class="studio-button studio-button-secondary" disabled>下一页行</button>
+                </div>
+                <span class="studio-settings-subhead">导出</span>
+                <label for="studio-export-format">导出格式</label>
+                <select id="studio-export-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">XLSX</option></select>
+                <div class="studio-button-row">
+                  <button id="studio-export-start" class="studio-button studio-button-accent" disabled>导出选定版本</button>
+                  <button id="studio-export-cancel" class="studio-button studio-button-secondary" disabled>取消导出</button>
+                </div>
+                <p id="studio-export-status" class="studio-note" role="status"></p>
+              </div>
+            </details>
+
+            <details id="studio-settings-local" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:data-base" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>站点与本地数据</strong><small>站点存储、清理与诊断</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <span class="studio-settings-subhead">站点存储</span>
+                <details class="studio-disclosure">
+                  <summary><i class="i carbon:data-base" aria-hidden="true"></i><span>读取站点存储键</span><i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i></summary>
+                  <div class="studio-disclosure-body studio-form-stack">
+                    <label for="studio-storage-key">存储键</label>
+                    <input id="studio-storage-key" maxlength="80" />
+                    <select id="studio-storage-area" aria-label="站点存储区域"><option value="local">本地存储</option><option value="session">会话存储</option></select>
+                    <button id="studio-storage-read" class="studio-button studio-button-secondary studio-button-small">读取键</button>
+                    <p id="studio-storage-result" class="studio-note"></p>
+                  </div>
+                </details>
+                <span class="studio-settings-subhead">本地运行数据</span>
+                <button id="studio-cleanup-data" class="studio-button studio-button-secondary">清理保留的运行记录</button>
+                <p id="studio-cleanup-status" class="studio-note" role="status"></p>
+                <button id="studio-diagnostics-load" class="studio-button studio-button-secondary">显示当前站点和最近任务</button>
+                <p id="studio-diagnostics-scope" class="studio-note" role="status"></p>
+                <div id="studio-diagnostics-runs" class="studio-list"></div>
+              </div>
+            </details>
+          </div>
         </section>
-        <label for="studio-agent-goal">Goal</label>
-        <textarea id="studio-agent-goal" rows="2" maxlength="2000" placeholder="What should Agent observe?"></textarea>
-        <label for="studio-agent-mode">Run mode</label>
-        <select id="studio-agent-mode"><option value="analyze">Analyze</option><option value="execute" disabled>Execute (model required)</option></select>
-        <label for="studio-agent-model">Model provider</label>
-        <select id="studio-agent-model"><option value="">Local observation</option></select>
-        <label id="studio-agent-consent" hidden><input id="studio-agent-share" type="checkbox" /> <span id="studio-agent-model-scope"></span></label>
-        <details class="studio-agent-model-settings">
-          <summary>Model settings</summary>
-          <label for="studio-agent-protocol">Protocol</label>
-          <select id="studio-agent-protocol"><option value="openai">OpenAI compatible</option><option value="anthropic">Anthropic</option></select>
-          <label for="studio-agent-endpoint">API endpoint</label>
-          <input id="studio-agent-endpoint" type="url" maxlength="2048" />
-          <label for="studio-agent-model-name">Model ID</label>
-          <input id="studio-agent-model-name" maxlength="256" />
-          <label for="studio-agent-api-key">API key</label>
-          <input id="studio-agent-api-key" type="password" autocomplete="off" maxlength="4096" />
-          <button id="studio-agent-save-model">Save model</button>
-          <button id="studio-agent-check-model" disabled>Check selected model</button>
-        </details>
-        <button id="studio-agent-start" disabled>Start observation</button>
-        <div id="studio-agent-status" role="status">Ready</div>
-        <div id="studio-agent-result" class="studio-agent-result"></div>
-        <section id="studio-agent-waiting" hidden aria-live="polite"></section>
-        <details id="studio-network" hidden>
-          <summary>Network evidence</summary>
-          <button id="studio-network-refresh">Refresh requests</button>
-          <div id="studio-network-requests"></div>
-          <pre id="studio-network-result" class="studio-agent-result"></pre>
-        </details>
-        <details id="studio-requests" class="studio-agent-model-settings">
-          <summary>Request drafts</summary>
-          <label for="studio-request-choice">Draft</label><select id="studio-request-choice"></select>
-          <label for="studio-request-title">Name</label><input id="studio-request-title" maxlength="200" />
-          <label for="studio-request-url">URL</label><input id="studio-request-url" maxlength="4096" />
-          <label for="studio-request-method">Method</label><select id="studio-request-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
-          <label for="studio-request-headers">Headers (JSON)</label><textarea id="studio-request-headers" rows="2">{}</textarea>
-          <label for="studio-request-body">Body</label><textarea id="studio-request-body" rows="2"></textarea>
-          <label for="studio-request-variables">Variables (JSON)</label><textarea id="studio-request-variables" rows="2">{}</textarea>
-          <button id="studio-request-save">Save draft</button>
-          <button id="studio-request-send" disabled>Send saved request</button>
-          <label><input id="studio-request-agent" type="checkbox" /> Offer this saved draft to the Agent</label>
-          <pre id="studio-request-result" class="studio-agent-result"></pre>
-          <details class="studio-agent-model-settings">
-            <summary>Uncertain request results</summary>
-            <button id="studio-request-load-unknown">Find unresolved requests on this site</button>
-            <label for="studio-request-unknown">Unresolved run</label><select id="studio-request-unknown"></select>
-            <button id="studio-request-check-unknown">Check with the selected GET or HEAD draft</button>
-            <button id="studio-request-confirm-success" disabled>Record confirmed success</button>
-            <button id="studio-request-confirm-failure" disabled>Record confirmed failure</button>
-          </details>
-        </details>
-        <details class="studio-agent-model-settings">
-          <summary>Learn a Skill</summary>
-          <button id="studio-demo-start">Start demonstration on the bound tab</button>
-          <button id="studio-demo-stop" disabled>Stop demonstration</button>
-          <pre id="studio-demo-evidence" class="studio-agent-result"></pre>
-          <label><input type="checkbox" id="studio-demo-share" disabled /> Send recorded action names, site, request methods and statuses to the selected model</label>
-          <small id="studio-demo-model-endpoint"></small>
-          <button id="studio-skill-draft" disabled>Generate Skill draft</button>
-          <label><input type="checkbox" id="studio-skill-share-run" disabled /> Send the completed run’s action names, statuses and output field names to the selected model</label>
-          <button id="studio-skill-from-run" disabled>Draft from the current completed run</button>
-          <label for="studio-skill-draft-picker">Saved draft</label><select id="studio-skill-draft-picker"></select>
-          <button id="studio-skill-load" disabled>Open draft</button>
-          <label for="studio-skill-json">Skill JSON or YAML</label><textarea id="studio-skill-json" rows="6" maxlength="65000"></textarea>
-          <button id="studio-skill-save" disabled>Validate and save draft</button>
-          <button id="studio-skill-export" disabled>Show saved draft as YAML</button>
-          <button id="studio-graph-open" aria-controls="studio-graph-editor" disabled>Open graph editor</button>
-          <section id="studio-graph-editor" class="studio-skill-graph" aria-label="Skill graph editor" hidden></section>
-          <label for="studio-skill-inputs">Skill inputs (JSON)</label><textarea id="studio-skill-inputs" rows="2" maxlength="16000" placeholder="{}"></textarea>
-          <label><input type="checkbox" id="studio-skill-model-consent" /> Send decision prompts and tool statuses to the selected model</label>
-          <label><input type="checkbox" id="studio-skill-request-consent" /> Allow the saved request revision selected above</label>
-          <button id="studio-skill-publish" disabled>Run read-only test and publish</button>
-          <p>Use a test page or test records when a draft may change site data.</p>
-          <button id="studio-skill-test" disabled>Test saved draft on bound page</button>
-          <label for="studio-skill-picker">Published Skill</label><select id="studio-skill-picker"></select>
-          <small id="studio-skill-scope"></small>
-          <button id="studio-skill-run" disabled>Start Skill on bound page</button>
-          <button id="studio-skill-history" disabled>Refresh this page’s Skill history</button>
-          <pre id="studio-skill-history-result" class="studio-agent-result"></pre>
-          <pre id="studio-skill-result" class="studio-agent-result"></pre>
-        </details>
-        <details>
-          <summary>Schedules</summary>
-          <p>Schedule a published Skill with its inputs and bound site/profile. Missed runs are skipped or run once at the latest time. Schedules run only while the browser is open and the computer is awake; closing Min or going offline may miss triggers.</p>
-          <label for="studio-schedule-timezone">IANA time zone</label><input id="studio-schedule-timezone" placeholder="Asia/Shanghai" />
-          <label for="studio-schedule-rule">Rule (JSON)</label><textarea id="studio-schedule-rule" rows="3">{"kind":"daily","time":"09:00"}</textarea>
-          <label for="studio-schedule-missed">Missed trigger</label><select id="studio-schedule-missed"><option value="skip">Skip</option><option value="latest">Run latest once</option></select>
-          <button id="studio-schedule-preview">Preview next run</button><button id="studio-schedule-save" disabled>Save schedule</button>
-          <button id="studio-schedule-refresh" disabled>Refresh schedules</button><div id="studio-schedule-list"></div><p id="studio-schedule-result" role="status"></p>
-        </details>
-        <details>
-          <summary>Collect data</summary>
-          <label for="studio-crawl-rules">Collection rules (JSON)</label>
-          <textarea id="studio-crawl-rules" rows="7" maxlength="16000" placeholder='{"source":{"kind":"table","selector":"#items"},"fields":[{"name":"id","type":"string","required":true,"location":"ID"}],"pagination":{"kind":"link","selector":"a.next"},"dedupe":["id"],"maxPages":10,"maxRecords":500,"intervalMs":1000}'></textarea>
-          <button id="studio-crawl-preview" disabled>Preview sample</button>
-          <button id="studio-crawl-start" disabled>Collect with reviewed rules</button>
-          <label for="studio-dataset-picker">Dataset in the bound site</label><select id="studio-dataset-picker"></select>
-          <button id="studio-dataset-list" disabled>Refresh datasets</button>
-          <button id="studio-crawl-pause" disabled>Pause</button>
-          <button id="studio-crawl-resume" disabled>Resume from checkpoint</button>
-          <p id="studio-crawl-status" role="status"></p>
-          <div id="studio-crawl-result" class="studio-agent-result"></div>
-          <button id="studio-dataset-prev" disabled>Previous rows</button>
-          <button id="studio-dataset-next" disabled>Next rows</button>
-          <label for="studio-export-format">Export format</label>
-          <select id="studio-export-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">XLSX</option></select>
-          <button id="studio-export-start" disabled>Export selected version</button>
-          <button id="studio-export-cancel" disabled>Cancel export</button>
-          <p id="studio-export-status" role="status"></p>
-        </details>
-        <details>
-          <summary>Local data</summary>
-          <button id="studio-cleanup-data">Clean up retained run records</button>
-          <p id="studio-cleanup-status" role="status"></p>
-          <button id="studio-diagnostics-load">Show current site and recent tasks</button>
-          <p id="studio-diagnostics-scope" role="status"></p>
-          <div id="studio-diagnostics-runs" class="studio-agent-result"></div>
-        </details>
       </div>
-      <footer aria-label="Run controls">
-        <button id="studio-agent-pause" disabled>Pause</button>
-        <button id="studio-agent-resume" disabled>Resume</button>
-        <button id="studio-agent-cancel" disabled>Cancel</button>
+      <footer class="studio-agent-footer" aria-label="Run controls">
+        <span class="studio-footer-label">运行</span>
+        <div class="studio-run-controls">
+          <button id="studio-agent-pause" class="studio-control" disabled><i class="i carbon:pause" aria-hidden="true"></i><span>暂停</span></button>
+          <button id="studio-agent-resume" class="studio-control" disabled><i class="i carbon:play" aria-hidden="true"></i><span>继续</span></button>
+          <button id="studio-agent-cancel" class="studio-control studio-control-danger" disabled><i class="i carbon:stop" aria-hidden="true"></i><span>取消</span></button>
+        </div>
+        <span class="studio-footer-hint">Esc</span>
       </footer>
     </aside>
 

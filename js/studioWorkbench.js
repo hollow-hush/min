@@ -1,5 +1,6 @@
 module.exports = function setupStudioWorkbench () {
   const webviews = require('webviews.js')
+  const renderMarkdown = require('studioMarkdown.js')
   const get = id => document.getElementById(id)
   const panel = get('studio-agent-panel')
   const toggle = get('studio-agent-toggle')
@@ -8,10 +9,16 @@ module.exports = function setupStudioWorkbench () {
   const contextLabel = get('studio-agent-context')
   const result = get('studio-agent-result')
   const start = get('studio-agent-start')
-  const modeSelect = get('studio-agent-mode')
   const bind = get('studio-bind-context')
   const modelSelect = get('studio-agent-model')
   const share = get('studio-agent-share')
+  const main = get('studio-agent-main')
+  const settings = get('studio-settings')
+  const settingsButton = get('studio-open-settings')
+  const settingsBack = get('studio-settings-back')
+  const settingsStatus = get('studio-settings-status')
+  const modelSettingsButton = get('studio-open-model-settings')
+  const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
   const requestDrafts = new Map()
   const requestChoice = get('studio-request-choice')
@@ -20,71 +27,112 @@ module.exports = function setupStudioWorkbench () {
   let requestCheck
   let draftClean = false
   const labels = {
-    CREATED: 'Preparing', READY: 'Ready', RUNNING: 'Observing page',
-    WAITING_USER: 'Waiting for you', PAUSED: 'Paused', SUCCEEDED: 'Observation complete',
-    FAILED: 'Observation failed', CANCELLED: 'Cancelled', UNKNOWN: 'Result unknown'
+    CREATED: '准备中',
+    READY: '就绪',
+    RUNNING: '处理中',
+    WAITING_USER: '等待确认',
+    PAUSED: '已暂停',
+    SUCCEEDED: '已完成',
+    FAILED: '运行失败',
+    CANCELLED: '已取消',
+    UNKNOWN: '结果未知'
   }
   const errors = {
-    INVALID_CONTEXT: 'Select an open web page and bind it again.',
-    DOCUMENT_CHANGED: 'The page changed. Bind the current page again.',
-    SESSION_EXPIRED: 'Sign in on the bound page and then resume.',
-    CONTEXT_IN_USE: 'This page already has an active run.',
-    CONTEXT_UNAVAILABLE: 'Wait for the page to finish loading.',
-    ACTION_FAILED: 'The observation did not finish. Review the page and resume.',
-    INVALID_COMMAND: 'This command is unavailable for the current run.',
-    INVALID_ARGUMENTS: 'Check the required fields and try again.',
-    INVALID_MODEL_ENDPOINT: 'Enter a full HTTPS API endpoint or a local loopback endpoint.',
-    MODEL_AUTHORIZATION_REQUIRED: 'Approve the selected model and data before starting.',
-    MODEL_CONFIGURATION_REQUIRED: 'Save a model with its API key before starting.',
-    MODEL_STORAGE_UNAVAILABLE: 'Secure credential storage is unavailable.',
-    MODEL_ENDPOINT_BLOCKED: 'The configured model endpoint is blocked.',
-    MODEL_AUTH_FAILED: 'The model endpoint rejected its credential.',
-    MODEL_UNAVAILABLE: 'The model endpoint could not be reached.',
-    INVALID_MODEL_RESPONSE: 'The model returned an invalid response.',
-    MODEL_BUDGET_EXCEEDED: 'The analysis reached its model call limit.',
-    RATE_LIMITED: 'The model endpoint is rate limiting requests.',
-    TIMEOUT: 'The model did not respond in time.',
-    NETWORK_UNAVAILABLE: 'Network evidence is unavailable for this run.',
-    INVALID_STORAGE_QUERY: 'Enter an allowed, non-sensitive storage key.',
-    INVALID_DRAFT: 'Check the request URL, method, fields and body.',
-    INVALID_HEADER: 'Use ordinary business headers and valid single-line values.',
-    STALE_REVISION: 'The draft changed. Select its current revision before sending.',
-    REQUEST_SCOPE_DENIED: 'The request must use the bound site and session.',
-    REQUEST_RECONCILIATION_REQUIRED: 'Check the unresolved write before sending this draft again.',
-    RUN_BUSY: 'Finish the active run or demonstration first.',
-    INVALID_SKILL_JSON: 'Enter valid Skill JSON and test inputs.',
-    SKILL_VERIFICATION_FAILED: 'The bound page did not pass the Skill’s read-only test. Review the site, inputs and steps.',
-    STALE_SKILL_DRAFT: 'This Skill draft changed. Save your current revision before testing.',
-    SKILL_VERSION_EXISTS: 'This version is already published. Set a new version to publish changes.',
-    SKILL_NOT_FOUND: 'Choose an available published Skill version.',
-    INVALID_SKILL_INPUTS: 'Check the JSON values against the Skill’s declared inputs.',
-    SKILL_TOOL_VERSION_CHANGED: 'A required tool version has changed. Test and publish a new Skill version.',
-    SKILL_INVALID_OUTPUT: 'The Skill did not return valid output.',
-    SKILL_LOOP_LIMIT: 'The Skill reached its loop limit.',
-    SKILL_STEP_LIMIT: 'The Skill reached its step limit.',
-    INVALID_CRAWL_RULES: 'Check the source, fields, pagination, limits and deduplication rules.',
-    INVALID_CRAWL_SOURCE: 'The source did not return a supported set of rows.',
-    CRAWL_SCOPE_DENIED: 'The collection source must stay within the bound site and profile.',
-    INVALID_CURSOR: 'The site rejected the current checkpoint.',
-    INVALID_PAGINATION: 'Choose one visible same-site link for the next page.',
-    TABLE_HEADER_MISMATCH: 'Match each field to a unique table header.',
-    PAGE_ROWS_LIMIT: 'This page exceeds 100 rows. Narrow the row selection or page size.',
-    EXPORT_WRITE_FAILED: 'Could not save the file. Choose a writable location and try again.',
-    EXPORT_NO_SPACE: 'The target disk has insufficient space to finish the export.',
-    INVALID_SCHEDULE: 'Choose a schedule with a future date and time.',
-    INVALID_SCHEDULE_RULE: 'Check the schedule rule and local time.',
-    INVALID_TIME_ZONE: 'Enter a valid IANA time zone.',
-    SCHEDULE_UNSUPPORTED_TOOL: 'This Skill needs a model or an explicitly selected saved request. Run it interactively.',
-    UNATTENDED_WRITE_REQUIRES_USER: 'The schedule paused before a write. Open the task to continue manually.',
-    PREVIOUS_RUN_PENDING: 'Previous run still needs attention',
-    MISSED: 'Missed trigger skipped',
-    NOT_UNATTENDED: 'Missed trigger requires user action',
-    SCHEDULE_CONTEXT_UNAVAILABLE: 'No authorized page was available',
-    AUTHORIZATION_REVOKED: 'Run authorization revoked.'
+    INVALID_CONTEXT: '请选择并重新绑定一个打开的网页。',
+    DOCUMENT_CHANGED: '页面已经变化，请重新绑定当前页面。',
+    SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
+    CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
+    CONTEXT_UNAVAILABLE: '请等待页面加载完成。',
+    ACTION_FAILED: '观察没有完成，请检查页面后重试。',
+    INVALID_COMMAND: '当前运行不能执行这个命令。',
+    INVALID_ARGUMENTS: '请检查必填字段后重试。',
+    INVALID_MODEL_ENDPOINT: '请输入完整的 HTTPS API 地址，或本机回环地址。',
+    MODEL_AUTHORIZATION_REQUIRED: '开始前请确认所选模型和发送的数据。',
+    MODEL_CONFIGURATION_REQUIRED: '开始前请先保存模型和 API 密钥。',
+    MODEL_STORAGE_UNAVAILABLE: '本机安全存储不可用。',
+    MODEL_ENDPOINT_BLOCKED: '配置的模型地址被阻止。',
+    MODEL_AUTH_FAILED: '模型端点拒绝了凭据。',
+    MODEL_UNAVAILABLE: '无法访问模型端点，请检查模型地址和网络。',
+    MODEL_ENDPOINT_NOT_FOUND: '模型端点找不到（HTTP 404/405）。请检查 API 地址是否包含完整接口路径，并与协议匹配。',
+    MODEL_REQUEST_REJECTED: '模型端点拒绝了请求。请检查模型 ID、权限和请求参数。',
+    MODEL_SERVICE_ERROR: '模型服务暂时不可用，请稍后重试。',
+    WORKBENCH_REQUEST_FAILED: '工作台请求没有完成，请重试；如果持续出现，请查看主进程日志。',
+    INVALID_MODEL_RESPONSE: '模型返回了无效响应。',
+    MODEL_BUDGET_EXCEEDED: '分析已达到模型调用上限。',
+    RATE_LIMITED: '模型端点正在限流。',
+    TIMEOUT: '模型响应超时。',
+    NETWORK_UNAVAILABLE: '本次运行没有可用的网络证据。',
+    INVALID_STORAGE_QUERY: '请输入允许的、非敏感的存储键。',
+    INVALID_DRAFT: '请检查请求地址、方法、字段和请求体。',
+    INVALID_HEADER: '请使用普通业务请求头，并保持单行有效值。',
+    STALE_REVISION: '草稿已变化，请选择当前修订后再发送。',
+    REQUEST_SCOPE_DENIED: '请求必须使用绑定的站点和会话。',
+    REQUEST_RECONCILIATION_REQUIRED: '请先核对未决写入，再重新发送这个草稿。',
+    RUN_BUSY: '请先完成当前运行或演示。',
+    INVALID_SKILL_JSON: '请输入有效的 Skill JSON 和测试输入。',
+    SKILL_VERIFICATION_FAILED: '绑定页面没有通过 Skill 的只读测试，请检查站点、输入和步骤。',
+    STALE_SKILL_DRAFT: 'Skill 草稿已变化，请保存当前修订后再测试。',
+    SKILL_VERSION_EXISTS: '这个版本已经发布，请使用新版本发布修改。',
+    SKILL_NOT_FOUND: '请选择一个可用的已发布 Skill 版本。',
+    INVALID_SKILL_INPUTS: '请检查 JSON 值是否符合 Skill 声明的输入。',
+    SKILL_TOOL_VERSION_CHANGED: '依赖的工具版本已变化，请测试并发布新的 Skill 版本。',
+    SKILL_INVALID_OUTPUT: 'Skill 没有返回有效输出。',
+    SKILL_LOOP_LIMIT: 'Skill 已达到循环上限。',
+    SKILL_STEP_LIMIT: 'Skill 已达到步骤上限。',
+    INVALID_CRAWL_RULES: '请检查来源、字段、分页、限制和去重规则。',
+    INVALID_CRAWL_SOURCE: '来源没有返回受支持的数据行。',
+    CRAWL_SCOPE_DENIED: '采集来源必须位于绑定站点和配置内。',
+    INVALID_CURSOR: '站点拒绝了当前检查点。',
+    INVALID_PAGINATION: '请选择一个可见的同站链接作为下一页。',
+    TABLE_HEADER_MISMATCH: '请把每个字段匹配到唯一的表头。',
+    PAGE_ROWS_LIMIT: '这个页面超过 100 行，请缩小行选择或分页。',
+    EXPORT_WRITE_FAILED: '文件保存失败，请选择可写位置后重试。',
+    EXPORT_NO_SPACE: '目标磁盘空间不足，无法完成导出。',
+    INVALID_SCHEDULE: '请选择未来时间的调度。',
+    INVALID_SCHEDULE_RULE: '请检查调度规则和本地时间。',
+    INVALID_TIME_ZONE: '请输入有效的 IANA 时区。',
+    SCHEDULE_UNSUPPORTED_TOOL: '这个 Skill 需要模型或明确选择的已保存请求，请交互运行。',
+    UNATTENDED_WRITE_REQUIRES_USER: '调度在写入前暂停，请打开任务手动继续。',
+    PREVIOUS_RUN_PENDING: '上一次运行仍需要处理',
+    MISSED: '已跳过错过的触发',
+    NOT_UNATTENDED: '错过的触发需要手动处理',
+    SCHEDULE_CONTEXT_UNAVAILABLE: '没有可用的授权页面',
+    AUTHORIZATION_REVOKED: '运行授权已撤销。'
   }
   const commandStates = {
     pause: ['RUNNING'], resume: ['PAUSED', 'WAITING_USER'],
     cancel: ['RUNNING', 'READY', 'PAUSED', 'WAITING_USER']
+  }
+  const datasetLabels = {
+    COMPLETE: '已完成',
+    PARTIAL: '部分完成',
+    FAILED: '失败',
+    CANCELLED: '已取消',
+    PAUSED: '已暂停'
+  }
+  const stepLabels = {
+    CREATED: '排队中',
+    READY: '就绪',
+    RUNNING: '进行中',
+    WAITING_USER: '等待',
+    PAUSED: '已暂停',
+    SUCCEEDED: '完成',
+    FAILED: '失败',
+    CANCELLED: '已取消',
+    UNKNOWN: '未知',
+    INTERRUPTED: '已中断'
+  }
+  function actionIcon (action) {
+    if (action.startsWith('browser.observe')) return 'carbon:view'
+    if (action.startsWith('browser.navigate')) return 'carbon:arrow-up-right'
+    if (action.startsWith('browser.click')) return 'carbon:scan'
+    if (action.startsWith('browser.fill')) return 'carbon:edit'
+    if (action.startsWith('data.')) return 'carbon:data-table'
+    if (action.startsWith('request.')) return 'carbon:send'
+    if (action.startsWith('skill.human')) return 'carbon:user'
+    if (action.startsWith('skill.agent_decision')) return 'carbon:idea'
+    if (action.startsWith('skill.')) return 'carbon:flow'
+    return 'carbon:task'
   }
   let selection
   let run
@@ -109,7 +157,35 @@ module.exports = function setupStudioWorkbench () {
     }
   }
 
+  function setSettingsStatus (text, tone) {
+    settingsStatus.hidden = !text
+    settingsStatus.textContent = text || ''
+    if (tone) settingsStatus.dataset.tone = tone
+    else delete settingsStatus.dataset.tone
+  }
+
+  function openModelSettings () {
+    showSettings(true, false)
+    modelSettingsGroup.open = true
+    modelSettingsGroup.scrollIntoView({ block: 'start' })
+    get('studio-agent-endpoint').focus()
+  }
+
+  function showSettings (open, focus = true) {
+    settings.hidden = !open
+    main.hidden = open
+    settingsButton.hidden = open
+    settingsButton.setAttribute('aria-expanded', String(open))
+    panel.classList.toggle('studio-settings-open', open)
+    settings.scrollTop = 0
+    if (open) setSettingsStatus('')
+    if (!focus) return
+    if (open) settingsBack.focus()
+    else settingsButton.focus()
+  }
+
   function show (open) {
+    if (!settings.hidden) showSettings(false, false)
     panel.hidden = !open
     toggle.setAttribute('aria-expanded', String(open))
     resizePanel()
@@ -129,10 +205,15 @@ module.exports = function setupStudioWorkbench () {
   function showContext (context) {
     contextLabel.replaceChildren()
     const title = document.createElement('strong')
+    title.className = 'studio-context-title'
     title.textContent = context.title || context.origin
     const site = document.createElement('span')
+    site.className = 'studio-context-origin'
     site.textContent = context.origin
     contextLabel.append(title, site)
+    get('studio-context-note').textContent = '已绑定'
+    get('studio-context-note').dataset.bound = 'true'
+    get('studio-chat-welcome-copy').textContent = '页面已绑定。用一句话告诉我你想观察、提取或执行什么。'
     if (context.selection) {
       const selection = document.createElement('blockquote')
       selection.textContent = context.selection
@@ -143,20 +224,23 @@ module.exports = function setupStudioWorkbench () {
   function updateButtons () {
     updateSkillButtons()
     updateCrawlButtons()
+    get('studio-start-label').textContent = modelSelect.value ? '开始任务' : '开始观察'
+    if (run?.status) toggle.dataset.state = run.status
+    else delete toggle.dataset.state
     get('studio-schedule-preview').disabled = requestPending
     get('studio-schedule-save').disabled = requestPending || !selection || !selectedSkill() || !schedulePreview || schedulePreview.nextAt === null
     get('studio-schedule-refresh').disabled = requestPending || !selection
     get('studio-diagnostics-load').disabled = requestPending
     bind.disabled = requestPending
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
-    requestAgent.disabled = !draftClean || modeSelect.value !== 'execute'
+    requestAgent.disabled = !draftClean || !modelSelect.value
     get('studio-request-load-unknown').disabled = requestPending || !selection
     get('studio-request-check-unknown').disabled = requestPending || !selection || !draftClean || !unknownRequest.value
     for (const state of ['success', 'failure']) {
       get('studio-request-confirm-' + state).disabled = requestPending || !requestCheck || !selection || requestCheck.runId !== unknownRequest.value
     }
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
-    start.disabled = requestPending || Boolean(demo?.active) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked) || (modeSelect.value === 'execute' && (!modelSelect.value || !share.checked))
+    start.disabled = requestPending || Boolean(demo?.active) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked)
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
         (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
@@ -168,44 +252,162 @@ module.exports = function setupStudioWorkbench () {
     run = snapshot
     get('studio-network').hidden = !snapshot.networkEnabled
     status.dataset.state = snapshot.status
+    panel.dataset.state = snapshot.status
     status.textContent = labels[snapshot.status] || snapshot.status
     if (snapshot.skill) {
-      status.textContent = `${snapshot.skill.id} · ${snapshot.skill.version} · ${snapshot.status}`
+      status.textContent = snapshot.skill.id + ' · ' + snapshot.skill.version + ' · ' + (labels[snapshot.status] || snapshot.status)
       if (skillTrial?.runId === snapshot.runId && snapshot.status === 'SUCCEEDED') skillTrial.passed = true
     }
     if (errors[snapshot.reason]) status.textContent += ' · ' + errors[snapshot.reason]
+    const note = get('studio-activity-note')
+    const stepCount = snapshot.steps.length
+    note.textContent = snapshot.status === 'WAITING_USER'
+      ? '等待确认'
+      : snapshot.status === 'RUNNING'
+        ? '处理中'
+        : stepCount ? stepCount + ' 个步骤' : ''
     if (!selection) showContext(snapshot.context)
+    get('studio-chat-welcome').hidden = true
     result.replaceChildren()
-    if (snapshot.plan?.length) {
-      const plan = document.createElement('p')
-      plan.textContent = 'Next actions · ' + snapshot.plan.join(' → ')
-      result.append(plan)
+    const thread = get('studio-chat-thread')
+
+    if (snapshot.goal) {
+      const message = document.createElement('div')
+      message.className = 'studio-message studio-message-user'
+      const role = document.createElement('span')
+      role.className = 'studio-message-role'
+      role.textContent = '你'
+      const bubble = document.createElement('div')
+      bubble.className = 'studio-message-bubble'
+      bubble.textContent = snapshot.goal
+      message.append(role, bubble)
+      result.append(message)
     }
-    for (const step of snapshot.steps) {
-      const row = document.createElement('div')
-      row.className = 'studio-agent-step'
-      const name = document.createElement('span')
-      name.textContent = step.action
-      const state = document.createElement('span')
-      state.textContent = labels[step.status] || step.status
-      row.append(name, state)
-      result.append(row)
+
+    const agent = document.createElement('div')
+    agent.className = 'studio-message studio-message-agent'
+    const avatar = document.createElement('span')
+    avatar.className = 'studio-message-avatar'
+    avatar.setAttribute('aria-hidden', 'true')
+    const avatarIcon = document.createElement('i')
+    avatarIcon.className = 'i carbon:bot'
+    avatar.append(avatarIcon)
+    const messageContent = document.createElement('div')
+    messageContent.className = 'studio-message-content'
+    const meta = document.createElement('div')
+    meta.className = 'studio-message-meta'
+    const agentName = document.createElement('span')
+    agentName.textContent = 'Studio Agent'
+    const agentState = document.createElement('span')
+    agentState.className = 'studio-message-state'
+    agentState.dataset.state = snapshot.status
+    agentState.textContent = labels[snapshot.status] || snapshot.status
+    meta.append(agentName, agentState)
+    const bubble = document.createElement('div')
+    bubble.className = 'studio-message-bubble'
+    messageContent.append(meta, bubble)
+    agent.append(avatar, messageContent)
+    result.append(agent)
+
+    const hasBody = Boolean(snapshot.plan?.length || stepCount || (snapshot.skill && snapshot.result) || snapshot.result?.text || snapshot.data)
+    if (snapshot.status === 'FAILED' || snapshot.status === 'UNKNOWN' || snapshot.status === 'CANCELLED') {
+      const error = document.createElement('div')
+      error.className = 'studio-chat-error'
+      const title = document.createElement('strong')
+      title.textContent = labels[snapshot.status] || '运行未完成'
+      const detail = document.createElement('p')
+      detail.textContent = errors[snapshot.reason] ||
+        (snapshot.status === 'CANCELLED' ? '这次运行已取消，可以修改目标后重新开始。' : '运行没有完成，请检查页面或模型设置后重试。')
+      error.append(title, detail)
+      if (snapshot.reason?.startsWith('MODEL_')) {
+        const settingsAction = document.createElement('button')
+        settingsAction.className = 'studio-chat-error-action'
+        settingsAction.textContent = '打开模型设置'
+        settingsAction.addEventListener('click', openModelSettings)
+        error.append(settingsAction)
+      }
+      bubble.append(error)
+    } else if (snapshot.status === 'RUNNING' && !hasBody) {
+      const typing = document.createElement('span')
+      typing.className = 'studio-typing'
+      typing.textContent = '正在处理'
+      bubble.append(typing)
+    } else if (snapshot.status === 'SUCCEEDED' && !hasBody) {
+      const empty = document.createElement('p')
+      empty.className = 'studio-chat-note'
+      empty.textContent = '运行完成，但没有返回可显示的结果。'
+      bubble.append(empty)
+    }
+
+    if (snapshot.plan?.length) {
+      const plan = document.createElement('div')
+      plan.className = 'studio-plan'
+      const label = document.createElement('span')
+      label.className = 'studio-plan-label'
+      label.textContent = '下一步'
+      const list = document.createElement('ol')
+      list.className = 'studio-plan-list'
+      for (const action of snapshot.plan) {
+        const item = document.createElement('li')
+        item.textContent = action
+        list.append(item)
+      }
+      plan.append(label, list)
+      bubble.append(plan)
+    }
+    if (stepCount) {
+      const timeline = document.createElement('ol')
+      timeline.className = 'studio-timeline'
+      for (const step of snapshot.steps) {
+        const row = document.createElement('li')
+        row.className = 'studio-agent-step'
+        row.dataset.state = step.status
+        row.dataset.action = step.action
+        const marker = document.createElement('span')
+        marker.className = 'studio-step-marker'
+        marker.setAttribute('aria-hidden', 'true')
+        const icon = document.createElement('i')
+        icon.className = 'i ' + actionIcon(step.action)
+        marker.append(icon)
+        const body = document.createElement('div')
+        body.className = 'studio-step-body'
+        const name = document.createElement('span')
+        name.className = 'studio-step-name'
+        name.textContent = step.action
+        const state = document.createElement('span')
+        state.className = 'studio-step-state'
+        state.textContent = stepLabels[step.status] || labels[step.status] || step.status
+        body.append(name, state)
+        row.append(marker, body)
+        timeline.append(row)
+      }
+      bubble.append(timeline)
     }
     if (snapshot.skill && snapshot.result) {
       const output = document.createElement('pre')
+      output.className = 'studio-code'
       output.textContent = JSON.stringify(snapshot.result, null, 2)
-      result.append(output)
+      bubble.append(output)
     } else if (snapshot.result?.text) {
-      const text = document.createElement('p')
-      text.textContent = snapshot.result.text
-      result.append(text)
+      if (snapshot.model) {
+        bubble.append(renderMarkdown(snapshot.result.text))
+      } else {
+        const text = document.createElement('p')
+        text.className = 'studio-finding-text'
+        text.textContent = snapshot.result.text
+        bubble.append(text)
+      }
     }
     const data = snapshot.data
     if (data) {
       const summary = document.createElement('p')
-      summary.textContent = [data.origin, data.source.kind, data.source.selector].join(' · ')
-      result.append(summary)
+      summary.className = 'studio-data-summary'
+      summary.textContent = [data.origin, data.source.kind, data.source.selector].filter(Boolean).join(' · ')
+      bubble.append(summary)
+      const wrap = document.createElement('div')
+      wrap.className = 'studio-table-wrap'
       const table = document.createElement('table')
+      table.className = 'studio-table'
       const head = table.createTHead().insertRow()
       for (const field of data.fields) {
         const th = document.createElement('th')
@@ -218,36 +420,67 @@ module.exports = function setupStudioWorkbench () {
         const row = body.insertRow()
         for (const field of data.fields) row.insertCell().textContent = String(item[field.name] ?? '—')
       }
-      result.append(table)
+      wrap.append(table)
+      bubble.append(wrap)
       for (const issue of data.issues) {
         const detail = document.createElement('p')
-        detail.textContent = 'Row ' + issue.row + ' · ' + issue.field + ' · ' +
-          (issue.code === 'REQUIRED' ? 'Required value missing' : 'Invalid field type')
-        result.append(detail)
+        detail.className = 'studio-issue'
+        detail.textContent = '第 ' + issue.row + ' 行 · ' + issue.field + ' · ' +
+          (issue.code === 'REQUIRED' ? '缺少必填值' : '字段类型无效')
+        bubble.append(detail)
       }
     }
+    if (!bubble.childNodes.length) {
+      const waitingNote = document.createElement('p')
+      waitingNote.className = 'studio-chat-note'
+      waitingNote.textContent = snapshot.waiting ? '等待你的确认。' : '正在等待运行结果。'
+      bubble.append(waitingNote)
+    }
+
     const waiting = get('studio-agent-waiting')
+    const wasHidden = waiting.hidden
     waiting.replaceChildren()
     waiting.hidden = !snapshot.waiting
     if (snapshot.waiting) {
       const approval = snapshot.waiting
+      waiting.dataset.kind = approval.kind || 'action'
+      const head = document.createElement('div')
+      head.className = 'studio-waiting-head'
+      const icon = document.createElement('i')
+      icon.className = 'i carbon:warning-alt'
+      icon.setAttribute('aria-hidden', 'true')
+      const eyebrow = document.createElement('span')
+      eyebrow.className = 'studio-waiting-eyebrow'
+      eyebrow.textContent = approval.kind === 'human' ? '需要你的输入' : '需要确认'
+      head.append(icon, eyebrow)
       const detail = document.createElement('p')
-      detail.textContent = approval.kind === 'human' ? approval.prompt :
-        [approval.action, approval.origin, JSON.stringify(approval.summary || approval.args)].filter(Boolean).join(' · ')
-      waiting.append(detail)
+      detail.textContent = approval.kind === 'human'
+        ? approval.prompt
+        : [approval.action, approval.origin, JSON.stringify(approval.summary || approval.args)].filter(Boolean).join(' · ')
+      const actions = document.createElement('div')
+      actions.className = 'studio-waiting-actions'
       const choices = approval.kind === 'human'
-        ? [['accept-human', 'Continue'], ['reject-human', 'Decline']]
-        : approval.kind === 'scheduled-action' ? [['takeover', 'Review this action manually']] : [['confirm', 'Confirm this action']]
+        ? [['accept-human', '继续'], ['reject-human', '拒绝']]
+        : approval.kind === 'scheduled-action' ? [['takeover', '手动处理这个动作']] : [['confirm', '确认这个动作']]
       for (const [command, label] of choices) {
         const button = document.createElement('button')
         button.textContent = label
         button.addEventListener('click', () => request(async () => {
           render(await invoke('command-run', { runId: snapshot.runId, command, waitingRef: approval.id }))
         }))
-        waiting.append(button)
+        actions.append(button)
       }
+      waiting.append(head, detail, actions)
+      if (wasHidden) setTimeout(() => {
+        if (!panel.hidden) waiting.scrollIntoView({ block: 'nearest' })
+      }, 40)
     }
     updateButtons()
+    if (!panel.hidden) {
+      requestAnimationFrame(() => {
+        thread.scrollTop = thread.scrollHeight
+      })
+    }
   }
 
   async function refresh (runId) {
@@ -257,7 +490,7 @@ module.exports = function setupStudioWorkbench () {
         (run && run.runId !== snapshot.runId && snapshot.runId !== sessionStorage.getItem('studio-run-id'))) return
       render(snapshot)
     } catch {
-      status.textContent = 'The run could not be refreshed.'
+      status.textContent = '无法刷新这次运行。'
     }
   }
 
@@ -265,10 +498,13 @@ module.exports = function setupStudioWorkbench () {
     if (requestPending) return
     requestPending = true
     updateButtons()
+    if (!settings.hidden) setSettingsStatus('')
     try {
       await work()
     } catch (error) {
-      status.textContent = errors[error.message] || 'Agent could not complete the request.'
+      const message = errors[error.message] || 'Agent 无法完成这个请求。'
+      status.textContent = message
+      if (!settings.hidden) setSettingsStatus(message, 'error')
     } finally {
       requestPending = false
       updateButtons()
@@ -283,19 +519,15 @@ module.exports = function setupStudioWorkbench () {
 
   function showModelScope () {
     const model = modelSettings.get(modelSelect.value)
-    modeSelect.options[1].disabled = !model
-    if (!model) modeSelect.value = 'analyze'
     share.checked = false
     get('studio-demo-share').checked = false
     get('studio-skill-share-run').checked = false
     get('studio-skill-model-consent').checked = false
     get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
     get('studio-agent-consent').hidden = !model
-    const fields = modeSelect.value === 'execute'
-      ? 'the goal, page information, Action results and extracted fields'
-      : 'the goal, title and site'
+    const fields = '目标、页面信息、工具结果和提取字段'
     get('studio-agent-model-scope').textContent = model
-      ? 'Send ' + fields + (selection ? ' from ' + selection.origin : '') + ' to ' + model.endpoint
+      ? '发送' + fields + (selection ? '（来自 ' + selection.origin + '）' : '') + '到 ' + model.endpoint
       : ''
     updateButtons()
   }
@@ -304,14 +536,48 @@ module.exports = function setupStudioWorkbench () {
     const models = await invoke('list-models', {})
     const previous = selectedId || modelSelect.value
     modelSettings.clear()
-    modelSelect.replaceChildren(new Option('Local observation', ''))
+    modelSelect.replaceChildren(new Option('本地观察', ''))
     for (const model of models) {
       modelSettings.set(model.id, model)
-      const option = new Option(model.model + ' · ' + (model.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI compatible'), model.id)
+      const option = new Option(model.model + ' · ' + (model.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI 兼容'), model.id)
       option.disabled = !model.hasKey
       modelSelect.append(option)
     }
     modelSelect.value = modelSettings.has(previous) ? previous : ''
+    const list = get('studio-model-list')
+    list.replaceChildren()
+    if (!models.length) {
+      const empty = document.createElement('p')
+      empty.className = 'studio-model-empty'
+      empty.textContent = '还没有保存的模型配置。'
+      list.append(empty)
+    } else {
+      for (const model of models) {
+        const item = document.createElement('div')
+        item.className = 'studio-model-item'
+        item.setAttribute('role', 'listitem')
+        const copy = document.createElement('div')
+        copy.className = 'studio-model-item-copy'
+        const title = document.createElement('strong')
+        title.textContent = model.model
+        const meta = document.createElement('small')
+        meta.textContent = [model.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI 兼容', model.endpoint,
+          model.hasKey ? '密钥已保存' : '未保存密钥'].join(' · ')
+        copy.append(title, meta)
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'studio-model-delete'
+        remove.textContent = '删除'
+        remove.addEventListener('click', () => request(async () => {
+          if (!window.confirm('删除模型配置「' + model.model + '」？')) return
+          const result = await invoke('delete-model', { id: model.id })
+          await refreshModels()
+          setSettingsStatus(result.deleted ? '模型配置已删除。' : '模型配置已不存在。', result.deleted ? 'success' : 'error')
+        }))
+        item.append(copy, remove)
+        list.append(item)
+      }
+    }
     showModelScope()
   }
 
@@ -331,7 +597,7 @@ module.exports = function setupStudioWorkbench () {
     const drafts = await invoke('list-requests', {})
     const previous = selectedId || requestChoice.value
     requestDrafts.clear()
-    requestChoice.replaceChildren(new Option('New draft', ''))
+    requestChoice.replaceChildren(new Option('新建草稿', ''))
     for (const draft of drafts) {
       requestDrafts.set(draft.id, draft)
       requestChoice.append(new Option(draft.title + ' · v' + draft.revision, draft.id))
@@ -342,16 +608,44 @@ module.exports = function setupStudioWorkbench () {
 
   toggle.addEventListener('click', () => show(panel.hidden))
   get('studio-agent-close').addEventListener('click', () => show(false))
+  settingsButton.addEventListener('click', () => showSettings(true))
+  settingsBack.addEventListener('click', () => showSettings(false))
+  modelSettingsButton.addEventListener('click', openModelSettings)
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.stopPropagation()
-      show(false)
+      if (!settings.hidden) showSettings(false)
+      else show(false)
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && settings.hidden && !start.disabled) {
+      event.preventDefault()
+      start.click()
     }
   })
   window.addEventListener('resize', resizePanel)
-  goal.addEventListener('input', updateButtons)
+  function updateGoalCount () {
+    get('studio-goal-count').textContent = goal.value.length + ' / 2000'
+  }
+  goal.addEventListener('input', () => {
+    updateGoalCount()
+    updateButtons()
+  })
+  for (const suggestion of panel.querySelectorAll('[data-studio-goal]')) {
+    suggestion.addEventListener('click', () => {
+      goal.value = suggestion.dataset.studioGoal
+      goal.dispatchEvent(new Event('input'))
+      goal.focus()
+    })
+  }
+  updateGoalCount()
+  const protocolSelect = get('studio-agent-protocol')
+  function updateEndpointPlaceholder () {
+    get('studio-agent-endpoint').placeholder = protocolSelect.value === 'anthropic'
+      ? 'https://api.deepseek.com/anthropic'
+      : 'https://api.openai.com/v1'
+  }
+  protocolSelect.addEventListener('change', updateEndpointPlaceholder)
+  updateEndpointPlaceholder()
   modelSelect.addEventListener('change', showModelScope)
-  modeSelect.addEventListener('change', showModelScope)
   share.addEventListener('change', updateButtons)
   requestChoice.addEventListener('change', showDraft)
   for (const key of ['title', 'url', 'method', 'headers', 'body', 'variables']) {
@@ -370,7 +664,7 @@ module.exports = function setupStudioWorkbench () {
     const previous = requestDrafts.get(requestChoice.value)
     const saved = await invoke('save-request', { draft, ...(previous && { expected: { id: previous.id, revision: previous.revision } }) })
     await refreshRequests(saved.id)
-    get('studio-request-result').textContent = 'Saved revision ' + saved.revision
+    get('studio-request-result').textContent = '已保存修订 ' + saved.revision
   }))
   get('studio-request-send').addEventListener('click', () => request(async () => {
     const draft = requestDrafts.get(requestChoice.value)
@@ -385,7 +679,7 @@ module.exports = function setupStudioWorkbench () {
     const records = await invoke('list-unknown-requests', { contextRef: selection.contextRef })
     unknownRequest.replaceChildren(...records.map(item => new Option(item.goal + ' · ' + item.runId.slice(0, 8), item.runId)))
     requestCheck = undefined
-    if (!records.length) get('studio-request-result').textContent = 'No unresolved requests on this site'
+    if (!records.length) get('studio-request-result').textContent = '此站点没有未决请求'
   }))
   get('studio-request-check-unknown').addEventListener('click', () => request(async () => {
     const draft = requestDrafts.get(requestChoice.value)
@@ -403,7 +697,7 @@ module.exports = function setupStudioWorkbench () {
       await invoke('reconcile-unknown-request', { ...requestCheck, contextRef: selection.contextRef, outcome })
       unknownRequest.querySelector('option:checked')?.remove()
       requestCheck = undefined
-      get('studio-request-result').textContent = outcome === 'SUCCEEDED' ? 'Confirmed success recorded' : 'Confirmed failure recorded'
+      get('studio-request-result').textContent = outcome === 'SUCCEEDED' ? '已记录成功' : '已记录失败'
     }))
   }
   get('studio-agent-save-model').addEventListener('click', () => request(async () => {
@@ -416,15 +710,20 @@ module.exports = function setupStudioWorkbench () {
     })
     key.value = ''
     await refreshModels(model.id)
-    status.textContent = 'Model saved'
+    status.textContent = '模型已保存'
+    setSettingsStatus('模型已保存。', 'success')
   }))
   get('studio-agent-check-model').addEventListener('click', () => request(async () => {
     await invoke('check-model', { id: modelSelect.value })
-    status.textContent = 'Model connection verified'
+    status.textContent = '模型连接已验证'
+    setSettingsStatus('模型连接已验证。', 'success')
   }))
   const demoStart = get('studio-demo-start')
   const demoStop = get('studio-demo-stop')
   const demoEvidence = get('studio-demo-evidence')
+  const demoFlowDetails = get('studio-demo-flow-details')
+  const demoFlowCurl = get('studio-demo-flow-curl')
+  const demoFlowParameters = get('studio-demo-flow-parameters')
   const demoShare = get('studio-demo-share')
   const skillText = get('studio-skill-json')
   const skillDraftButton = get('studio-skill-draft')
@@ -459,7 +758,7 @@ module.exports = function setupStudioWorkbench () {
   scheduleTimeZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
   let schedulePreview
   function formatScheduleDate (at, timeZone) {
-    return at === null ? 'No upcoming run' : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(at) + ' · ' + timeZone
+    return at === null ? '没有下一次运行' : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'medium', timeZone }).format(at) + ' · ' + timeZone
   }
   function readScheduleRule () {
     try { return JSON.parse(scheduleRule.value) } catch { throw new Error('INVALID_SCHEDULE_RULE') }
@@ -473,7 +772,7 @@ module.exports = function setupStudioWorkbench () {
     for (const item of schedules) {
       const row = document.createElement('section')
       const summary = document.createElement('p')
-      summary.textContent = `${item.name} · ${item.skill.version} · ${item.active ? formatScheduleDate(item.nextAt, item.timeZone) : 'Disabled'}`
+      summary.textContent = `${item.name} · ${item.skill.version} · ${item.active ? formatScheduleDate(item.nextAt, item.timeZone) : '已停用'}`
       row.append(summary)
       const disable = document.createElement('button')
       disable.textContent = 'Disable schedule'
@@ -485,7 +784,7 @@ module.exports = function setupStudioWorkbench () {
       row.append(disable)
       for (const trigger of item.triggers || []) {
         const itemView = document.createElement(trigger.runId ? 'button' : 'p')
-        itemView.textContent = formatScheduleDate(trigger.at, item.timeZone) + ' · ' + (trigger.runId ? 'Open run' : errors[trigger.reason] || trigger.reason)
+        itemView.textContent = formatScheduleDate(trigger.at, item.timeZone) + ' · ' + (trigger.runId ? '打开运行' : errors[trigger.reason] || trigger.reason)
         if (trigger.runId) itemView.addEventListener('click', () => request(async () => {
           displaySkillRun(await invoke('open-scheduled-run', { contextRef, id: trigger.runId }))
         }))
@@ -504,7 +803,7 @@ module.exports = function setupStudioWorkbench () {
     if (!selection || !selected || !schedulePreview) return
     const saved = await invoke('save-schedule', { contextRef: selection.contextRef, id: selected.id, version: selected.version,
       inputs: skillInputs(), rule: readScheduleRule(), timeZone: scheduleTimeZone.value.trim(), missed: get('studio-schedule-missed').value, authorized: true })
-    scheduleResult.textContent = 'Scheduled ' + saved.name + ' · ' + formatScheduleDate(saved.nextAt, saved.timeZone)
+    scheduleResult.textContent = '已保存调度 ' + saved.name + ' · ' + formatScheduleDate(saved.nextAt, saved.timeZone)
     schedulePreview = undefined
     await refreshSchedules()
   }))
@@ -536,7 +835,7 @@ module.exports = function setupStudioWorkbench () {
     const items = await invoke('list-published-skills', {})
     const current = selectedId || skillPicker.value
     publishedSkills.clear()
-    skillPicker.replaceChildren(new Option('Choose a version', ''))
+    skillPicker.replaceChildren(new Option('选择版本', ''))
     for (const item of items) {
       const key = item.id + '@' + item.version
       publishedSkills.set(key, item)
@@ -548,7 +847,7 @@ module.exports = function setupStudioWorkbench () {
   async function refreshSkillDrafts (selectedId) {
     const drafts = await invoke('list-skill-drafts', {})
     const current = selectedId || skillDraftPicker.value
-    skillDraftPicker.replaceChildren(new Option('Choose a draft', ''))
+    skillDraftPicker.replaceChildren(new Option('选择草稿', ''))
     for (const draft of drafts) skillDraftPicker.append(new Option(draft.name + ' · ' + draft.version, draft.id))
     if (drafts.some(draft => draft.id === current)) skillDraftPicker.value = current
     updateButtons()
@@ -570,7 +869,7 @@ module.exports = function setupStudioWorkbench () {
     skillLoad.disabled = requestPending || !skillDraftPicker.value
     skillExport.disabled = requestPending || !skillDraft
     graphButton.disabled = requestPending || !skillText.value.trim()
-    skillPublish.textContent = skillTrial?.passed ? 'Publish tested revision' : 'Run read-only test and publish'
+    skillPublish.textContent = skillTrial?.passed ? '发布已验证版本' : '运行只读测试并发布'
     skillTest.disabled = !ready || !skillDraft
     skillRun.disabled = !ready || !selectedSkill()?.permissions.origins.includes(selection?.origin)
     skillHistory.disabled = !selection || requestPending
@@ -587,19 +886,48 @@ module.exports = function setupStudioWorkbench () {
     }
     skillText.value = JSON.stringify(saved.document, null, 2)
     if (!graphRoot.hidden) graph.show(saved.document)
-    skillResult.textContent = 'Draft saved. Steps are unverified.'
+    skillResult.textContent = '草稿已保存，步骤尚未验证。'
+  }
+  function showDemoFlow (flow) {
+    if (!flow) {
+      demoFlowDetails.hidden = true
+      demoFlowCurl.textContent = ''
+      demoFlowParameters.replaceChildren()
+      return
+    }
+    const source = { query: '查询参数', header: '请求头', body: '请求体' }
+    const kind = { static: '静态', dynamic: '动态', session: '会话', secret: '敏感' }
+    demoFlowDetails.hidden = false
+    demoFlowDetails.querySelector('summary').textContent = '请求流与 curl · ' + flow.steps.length + ' 步'
+    demoFlowCurl.textContent = flow.curl || ''
+    demoFlowParameters.replaceChildren()
+    for (const parameter of flow.parameters) {
+      const row = document.createElement('p')
+      row.className = 'studio-flow-param'
+      row.textContent = parameter.name + ' · ' + (source[parameter.source] || parameter.source) + ' · ' +
+        (kind[parameter.kind] || parameter.kind) + ' · ' + parameter.type + (parameter.required ? ' · 必填' : '')
+      demoFlowParameters.append(row)
+    }
+    if (!flow.parameters.length) {
+      const empty = document.createElement('p')
+      empty.className = 'studio-note'
+      empty.textContent = '没有识别到需要外部提供的参数。'
+      demoFlowParameters.append(empty)
+    }
   }
   demoStart.addEventListener('click', () => request(async () => {
     if (!selection) return
     demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true })
     demoShare.checked = false
-    demoEvidence.textContent = 'Recording demonstration on ' + demo.origin
+    demoEvidence.textContent = '正在录制演示：' + demo.origin
+    showDemoFlow(undefined)
   }))
   demoStop.addEventListener('click', () => request(async () => {
     if (!demo?.active) return
     const evidence = await invoke('stop-demo', { id: demo.id })
     demo = { id: demo.id, active: false }
     demoEvidence.textContent = JSON.stringify(evidence, null, 2)
+    showDemoFlow(evidence.flow)
   }))
   skillDraftButton.addEventListener('click', () => request(async () => {
     if (!demo || demo.active || !modelSelect.value || !demoShare.checked) return
@@ -620,7 +948,7 @@ module.exports = function setupStudioWorkbench () {
     skillTrial = undefined
     graphRoot.hidden = true
     graphButton.setAttribute('aria-expanded', 'false')
-    graphButton.textContent = 'Open graph editor'
+    graphButton.textContent = '打开图编辑器'
     updateSkillButtons()
   })
   graphButton.setAttribute('aria-expanded', 'false')
@@ -637,7 +965,7 @@ module.exports = function setupStudioWorkbench () {
     graph.show(document)
     graphRoot.hidden = false
     graphButton.setAttribute('aria-expanded', 'true')
-    graphButton.textContent = 'Close graph editor'
+    graphButton.textContent = '关闭图编辑器'
   }))
   demoShare.addEventListener('change', updateSkillButtons)
   skillSave.addEventListener('click', () => request(async () => {
@@ -663,7 +991,7 @@ module.exports = function setupStudioWorkbench () {
       approved: true,
       ...(skillTrial?.passed ? { testRunId: skillTrial.runId } : { inputs: skillInputs() })
     })
-    skillResult.textContent = 'Published ' + published.id + ' · ' + published.version + '\n' + JSON.stringify(published.testEvidence, null, 2)
+    skillResult.textContent = '已发布 ' + published.id + ' · ' + published.version + '\n' + JSON.stringify(published.testEvidence, null, 2)
     await refreshPublishedSkills(published.id + '@' + published.version)
   }))
   skillPicker.addEventListener('change', showPublishedScope)
@@ -684,7 +1012,7 @@ module.exports = function setupStudioWorkbench () {
   skillHistory.addEventListener('click', () => request(async () => {
     if (!selection) return
     const history = await invoke('list-skill-runs', { contextRef: selection.contextRef })
-    skillHistoryResult.textContent = history.length ? JSON.stringify(history, null, 2) : 'No Skill runs for this site and profile.'
+    skillHistoryResult.textContent = history.length ? JSON.stringify(history, null, 2) : '此站点与配置下没有 Skill 运行记录。'
   }))
   const crawlRules = get('studio-crawl-rules')
   const datasetPicker = get('studio-dataset-picker')
@@ -723,7 +1051,10 @@ module.exports = function setupStudioWorkbench () {
   }
   function showCrawlRows (fields, rows, issues) {
     crawlResult.replaceChildren()
+    const wrap = document.createElement('div')
+    wrap.className = 'studio-table-wrap'
     const table = document.createElement('table')
+    table.className = 'studio-table'
     const headings = table.createTHead().insertRow()
     for (const { name } of fields) {
       const heading = document.createElement('th')
@@ -736,10 +1067,12 @@ module.exports = function setupStudioWorkbench () {
       const cells = body.insertRow()
       for (const { name } of fields) cells.insertCell().textContent = String(row[name] ?? '—')
     }
-    crawlResult.append(table)
+    wrap.append(table)
+    crawlResult.append(wrap)
     for (const issue of issues.slice(0, 25)) {
       const item = document.createElement('p')
-      item.textContent = [issue.page && 'Page ' + issue.page, 'Row ' + issue.row, issue.field, issue.code].filter(Boolean).join(' · ')
+      item.className = 'studio-issue'
+      item.textContent = [issue.page && '第 ' + issue.page + ' 页', '第 ' + issue.row + ' 行', issue.field, issue.code].filter(Boolean).join(' · ')
       crawlResult.append(item)
     }
   }
@@ -749,8 +1082,8 @@ module.exports = function setupStudioWorkbench () {
     const datasets = await invoke('list-datasets', { contextRef })
     if (selection?.contextRef !== contextRef) return
     const previous = selectedId || datasetPicker.value
-    datasetPicker.replaceChildren(new Option('Choose a dataset', ''))
-    for (const item of datasets) datasetPicker.append(new Option(`${item.count} rows · ${item.rules.source.selector} · ${item.id.slice(0, 8)}`, item.id))
+    datasetPicker.replaceChildren(new Option('选择数据集', ''))
+    for (const item of datasets) datasetPicker.append(new Option(`${item.count} 行 · ${item.rules.source.selector} · ${item.id.slice(0, 8)}`, item.id))
     if (datasets.some(item => item.id === previous)) datasetPicker.value = previous
   }
   async function readDataset () {
@@ -761,7 +1094,7 @@ module.exports = function setupStudioWorkbench () {
     const result = await invoke('get-dataset', { contextRef, id, offset: datasetOffset })
     if (selection?.contextRef !== contextRef || datasetPicker.value !== id) return
     dataset = result.dataset
-    crawlStatus.textContent = `${dataset.active ? 'Collecting' : dataset.status} · ${dataset.pages} pages · ${dataset.count} rows · ${dataset.duplicates} duplicates · ${dataset.issueCount} issues` +
+    crawlStatus.textContent = `${dataset.active ? '采集中' : (datasetLabels[dataset.status] || dataset.status)} · ${dataset.pages} 页 · ${dataset.count} 行 · ${dataset.duplicates} 个重复 · ${dataset.issueCount} 个问题` +
       (dataset.reason ? ' · ' + (errors[dataset.reason] || dataset.reason) : '')
     showCrawlRows(dataset.rules.fields, result.rows, result.issues)
     updateButtons()
@@ -783,7 +1116,7 @@ module.exports = function setupStudioWorkbench () {
     const rules = collectionRules()
     const sample = await invoke('preview-crawl', { contextRef: selection.contextRef, rules })
     crawlPreview = sample.truncated ? undefined : JSON.stringify(rules)
-    crawlStatus.textContent = sample.truncated ? errors.PAGE_ROWS_LIMIT : `Preview · ${sample.rows.length} rows · ${sample.issues.length} field issues`
+    crawlStatus.textContent = sample.truncated ? errors.PAGE_ROWS_LIMIT : `预览 · ${sample.rows.length} 行 · ${sample.issues.length} 个字段问题`
     showCrawlRows(sample.fields, sample.rows, sample.issues)
   }))
   get('studio-crawl-start').addEventListener('click', () => request(async () => {
@@ -814,15 +1147,15 @@ module.exports = function setupStudioWorkbench () {
   function showExport (snapshot) {
     clearTimeout(exportTimer)
     exportJob = snapshot
-    if (snapshot.status === 'SUCCEEDED') exportStatus.textContent = `${snapshot.rows} rows saved to ${snapshot.path}`
-    else if (snapshot.status === 'FAILED') exportStatus.textContent = errors[snapshot.reason] || 'Export failed.'
-    else if (snapshot.status === 'CANCELLED') exportStatus.textContent = 'Export cancelled.'
+    if (snapshot.status === 'SUCCEEDED') exportStatus.textContent = `${snapshot.rows} 行已保存到 ${snapshot.path}`
+    else if (snapshot.status === 'FAILED') exportStatus.textContent = errors[snapshot.reason] || '导出失败。'
+    else if (snapshot.status === 'CANCELLED') exportStatus.textContent = '导出已取消。'
     else {
-      exportStatus.textContent = 'Writing export…'
+      exportStatus.textContent = '正在写入导出…'
       exportTimer = setTimeout(async () => {
         try { showExport(await invoke('get-dataset-export', { id: snapshot.id })) } catch {
           exportJob = undefined
-          exportStatus.textContent = 'Export status unavailable.'
+          exportStatus.textContent = '无法获取导出状态。'
           updateButtons()
         }
       }, 350)
@@ -842,14 +1175,14 @@ module.exports = function setupStudioWorkbench () {
   }))
   get('studio-cleanup-data').addEventListener('click', () => request(async () => {
     const cleanup = await invoke('cleanup-studio-data', {})
-    get('studio-cleanup-status').textContent = cleanup.cancelled ? 'Cleanup cancelled.' :
-      `${cleanup.runsDeleted} completed runs removed · ${cleanup.bodiesEvicted} network previews evicted`
+    get('studio-cleanup-status').textContent = cleanup.cancelled ? '清理已取消。' :
+      `${cleanup.runsDeleted} 条已完成运行已清理 · ${cleanup.bodiesEvicted} 个网络预览已移除`
   }))
   async function showDiagnostics () {
     const scope = get('studio-diagnostics-scope')
     const history = get('studio-diagnostics-runs')
     const { scope: { origin, profileId }, history: runs } = await invoke('studio-diagnostics', selection ? { contextRef: selection.contextRef } : {})
-    scope.textContent = `${origin} · Profile ${profileId}`
+    scope.textContent = `${origin} · 配置 ${profileId}`
     history.replaceChildren()
     for (const item of runs) {
       const entry = document.createElement('details')
@@ -871,7 +1204,7 @@ module.exports = function setupStudioWorkbench () {
       }
       history.append(entry)
     }
-    if (!history.childNodes.length) history.textContent = 'No recent tasks in this site and profile.'
+    if (!history.childNodes.length) history.textContent = '此站点与配置下没有最近任务。'
   }
   get('studio-diagnostics-load').addEventListener('click', () => request(showDiagnostics))
   bind.addEventListener('click', () => request(async () => {
@@ -891,18 +1224,23 @@ module.exports = function setupStudioWorkbench () {
     await refreshSchedules()
     await refreshDatasets()
     showModelScope()
-    status.textContent = 'Page bound'
+    status.textContent = '页面已绑定'
+    status.dataset.state = 'READY'
+    panel.dataset.state = 'READY'
+    get('studio-activity-note').textContent = ''
   }))
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
-    const draft = modeSelect.value === 'execute' && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
+    const draft = modelSelect.value && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
     const snapshot = await invoke('start-run', {
-      contextRef: selection.contextRef, goal: goal.value, mode: modeSelect.value,
+      contextRef: selection.contextRef, goal: goal.value, mode: modelSelect.value ? 'execute' : 'analyze',
       recordNetwork: get('studio-agent-record-network').checked,
       ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })
     selection = undefined
+    goal.value = ''
+    updateGoalCount()
     sessionStorage.setItem('studio-run-id', snapshot.runId)
     render(snapshot)
   }))
