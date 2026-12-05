@@ -42,7 +42,7 @@ module.exports = function setupStudioWorkbench () {
   }
   const errors = {
     INVALID_CONTEXT: '请选择并重新绑定一个打开的网页。',
-    DOCUMENT_CHANGED: '页面已经变化，请重新绑定当前页面。',
+    DOCUMENT_CHANGED: '页面已经变化，继续时会重新检查当前页面。',
     SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
     CONTEXT_UNAVAILABLE: '请等待页面加载完成。',
@@ -140,6 +140,9 @@ module.exports = function setupStudioWorkbench () {
   }
   let selection
   let run
+  let conversation = []
+  let committedRunId
+  const finalStatuses = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN'])
   let requestPending = false
   let demo
   let skillDraft
@@ -279,11 +282,80 @@ module.exports = function setupStudioWorkbench () {
       get('studio-request-confirm-' + state).disabled = requestPending || !requestCheck || !selection || requestCheck.runId !== unknownRequest.value
     }
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
-    start.disabled = requestPending || Boolean(demo?.active) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked)
+    const activeRun = run && !finalStatuses.has(run.status)
+    start.disabled = requestPending || Boolean(demo?.active) || Boolean(activeRun) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked)
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
         (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
     }
+  }
+
+  function assistantSummary (snapshot) {
+    const text = String(snapshot.result?.text || '').trim()
+    if (text) return text.slice(0, 4000)
+    if (snapshot.status === 'SUCCEEDED') return '运行完成。'
+    return '运行未完成：' + (errors[snapshot.reason] || labels[snapshot.status] || snapshot.reason || '请查看运行日志。')
+  }
+
+  function commitFinishedRun () {
+    if (!run || !finalStatuses.has(run.status) || run.runId === committedRunId) return
+    committedRunId = run.runId
+    const goal = String(run.goal || '').trim()
+    if (goal) conversation.push({ role: 'user', text: goal })
+    conversation.push({ role: 'assistant', text: assistantSummary(run) })
+    if (conversation.length > 24) conversation.splice(0, conversation.length - 24)
+  }
+
+  function historyForRequest () {
+    const history = []
+    let total = 0
+    for (let index = conversation.length - 1; index >= 0; index--) {
+      const turn = conversation[index]
+      const text = turn.text.slice(0, 4000)
+      if (history.length && total + text.length > 24000) break
+      history.unshift({ role: turn.role, text })
+      total += text.length
+      if (history.length === 24) break
+    }
+    return history
+  }
+
+  function appendChatMessage (role, text, model) {
+    const message = document.createElement('div')
+    message.className = 'studio-message studio-message-' + (role === 'assistant' ? 'agent' : 'user')
+    if (role === 'assistant') {
+      const avatar = document.createElement('span')
+      avatar.className = 'studio-message-avatar'
+      avatar.setAttribute('aria-hidden', 'true')
+      const icon = document.createElement('i')
+      icon.className = 'i carbon:bot'
+      avatar.append(icon)
+      message.append(avatar)
+    }
+    const label = document.createElement('span')
+    label.className = role === 'assistant' ? 'studio-message-meta' : 'studio-message-role'
+    const name = document.createElement('span')
+    name.textContent = role === 'assistant' ? 'Studio Agent' : '你'
+    label.append(name)
+    if (role === 'assistant') {
+      const state = document.createElement('span')
+      state.className = 'studio-message-state'
+      state.textContent = '历史'
+      label.append(state)
+    }
+    const bubble = document.createElement('div')
+    bubble.className = 'studio-message-bubble'
+    if (role === 'assistant' && model) bubble.append(renderMarkdown(text))
+    else bubble.textContent = text
+    if (role === 'assistant') {
+      const content = document.createElement('div')
+      content.className = 'studio-message-content'
+      content.append(label, bubble)
+      message.append(content)
+    } else {
+      message.append(label, bubble)
+    }
+    result.append(message)
   }
 
   function render (snapshot) {
@@ -292,36 +364,31 @@ module.exports = function setupStudioWorkbench () {
     get('studio-network').hidden = !snapshot.networkEnabled
     status.dataset.state = snapshot.status
     panel.dataset.state = snapshot.status
-    status.textContent = labels[snapshot.status] || snapshot.status
+    const needsResume = snapshot.status === 'WAITING_USER' && !snapshot.waiting
+    status.textContent = needsResume ? '等待继续' : (labels[snapshot.status] || snapshot.status)
     if (snapshot.skill) {
-      status.textContent = snapshot.skill.id + ' · ' + snapshot.skill.version + ' · ' + (labels[snapshot.status] || snapshot.status)
+      status.textContent = snapshot.skill.id + ' · ' + snapshot.skill.version + ' · ' + (needsResume ? '等待继续' : (labels[snapshot.status] || snapshot.status))
       if (skillTrial?.runId === snapshot.runId && snapshot.status === 'SUCCEEDED') skillTrial.passed = true
     }
     if (errors[snapshot.reason]) status.textContent += ' · ' + errors[snapshot.reason]
     const note = get('studio-activity-note')
     const stepCount = snapshot.steps.length
-    note.textContent = snapshot.status === 'WAITING_USER'
-      ? '等待确认'
-      : snapshot.status === 'RUNNING'
-        ? '处理中'
-        : stepCount ? stepCount + ' 个步骤' : ''
-    if (!selection) showContext(snapshot.context)
+    note.textContent = needsResume
+      ? '等待继续'
+      : snapshot.status === 'WAITING_USER'
+        ? '等待确认'
+        : snapshot.status === 'RUNNING'
+          ? '处理中'
+          : stepCount ? stepCount + ' 个步骤' : ''
+    if (snapshot.context) {
+      selection = snapshot.context
+      showContext(selection)
+    }
     get('studio-chat-welcome').hidden = true
     result.replaceChildren()
     const thread = get('studio-chat-thread')
-
-    if (snapshot.goal) {
-      const message = document.createElement('div')
-      message.className = 'studio-message studio-message-user'
-      const role = document.createElement('span')
-      role.className = 'studio-message-role'
-      role.textContent = '你'
-      const bubble = document.createElement('div')
-      bubble.className = 'studio-message-bubble'
-      bubble.textContent = snapshot.goal
-      message.append(role, bubble)
-      result.append(message)
-    }
+    for (const turn of conversation) appendChatMessage(turn.role, turn.text, snapshot.model)
+    if (snapshot.goal) appendChatMessage('user', snapshot.goal, false)
 
     const agent = document.createElement('div')
     agent.className = 'studio-message studio-message-agent'
@@ -340,7 +407,7 @@ module.exports = function setupStudioWorkbench () {
     const agentState = document.createElement('span')
     agentState.className = 'studio-message-state'
     agentState.dataset.state = snapshot.status
-    agentState.textContent = labels[snapshot.status] || snapshot.status
+    agentState.textContent = needsResume ? '等待继续' : (labels[snapshot.status] || snapshot.status)
     meta.append(agentName, agentState)
     const bubble = document.createElement('div')
     bubble.className = 'studio-message-bubble'
@@ -404,6 +471,17 @@ module.exports = function setupStudioWorkbench () {
       }
       plan.append(label, list)
       bubble.append(plan)
+    }
+    if (snapshot.waiting) {
+      const hint = document.createElement('p')
+      hint.className = 'studio-chat-note'
+      hint.textContent = '等待确认：' + snapshot.waiting.action + '，请在下方卡片确认。'
+      bubble.append(hint)
+    } else if (needsResume) {
+      const hint = document.createElement('p')
+      hint.className = 'studio-chat-note'
+      hint.textContent = '页面或会话已经变化，请在下方点击“继续运行”。'
+      bubble.append(hint)
     }
     if (stepCount) {
       const timeline = document.createElement('ol')
@@ -490,7 +568,7 @@ module.exports = function setupStudioWorkbench () {
     const waiting = get('studio-agent-waiting')
     const wasHidden = waiting.hidden
     waiting.replaceChildren()
-    waiting.hidden = !snapshot.waiting
+    waiting.hidden = !snapshot.waiting && !needsResume
     if (snapshot.waiting) {
       const approval = snapshot.waiting
       waiting.dataset.kind = approval.kind || 'action'
@@ -520,6 +598,31 @@ module.exports = function setupStudioWorkbench () {
         }))
         actions.append(button)
       }
+      waiting.append(head, detail, actions)
+      if (wasHidden) setTimeout(() => {
+        if (!panel.hidden) waiting.scrollIntoView({ block: 'nearest' })
+      }, 40)
+    } else if (needsResume) {
+      waiting.dataset.kind = 'resume'
+      const head = document.createElement('div')
+      head.className = 'studio-waiting-head'
+      const icon = document.createElement('i')
+      icon.className = 'i carbon:warning-alt'
+      icon.setAttribute('aria-hidden', 'true')
+      const eyebrow = document.createElement('span')
+      eyebrow.className = 'studio-waiting-eyebrow'
+      eyebrow.textContent = '需要继续'
+      head.append(icon, eyebrow)
+      const detail = document.createElement('p')
+      detail.textContent = errors[snapshot.reason] || '页面或会话已经变化。点击继续会重新检查当前页面。'
+      const actions = document.createElement('div')
+      actions.className = 'studio-waiting-actions'
+      const button = document.createElement('button')
+      button.textContent = '继续运行'
+      button.addEventListener('click', () => request(async () => {
+        render(await invoke('command-run', { runId: snapshot.runId, command: 'resume' }))
+      }))
+      actions.append(button)
       waiting.append(head, detail, actions)
       if (wasHidden) setTimeout(() => {
         if (!panel.hidden) waiting.scrollIntoView({ block: 'nearest' })
@@ -576,7 +679,7 @@ module.exports = function setupStudioWorkbench () {
     get('studio-skill-model-consent').checked = false
     get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
     get('studio-agent-consent').hidden = !model
-    const fields = '目标、页面信息、工具结果和提取字段'
+    const fields = '目标、对话历史、页面信息、工具结果和提取字段'
     get('studio-agent-model-scope').textContent = model
       ? '发送' + fields + (selection ? '（来自 ' + selection.origin + '）' : '') + '到 ' + model.endpoint
       : ''
@@ -1283,7 +1386,13 @@ module.exports = function setupStudioWorkbench () {
     selection = await invoke('bind-context', {
       tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
     })
+    conversation = []
+    committedRunId = undefined
+    run = undefined
     showContext(selection)
+    get('studio-chat-welcome').hidden = false
+    result.replaceChildren()
+    sessionStorage.removeItem('studio-run-id')
     requestCheck = undefined
     unknownRequest.replaceChildren()
     get('studio-storage-result').textContent = ''
@@ -1303,15 +1412,19 @@ module.exports = function setupStudioWorkbench () {
   }))
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
+    if (run && finalStatuses.has(run.status)) {
+      commitFinishedRun()
+      run = undefined
+    }
+    const history = historyForRequest()
     const draft = modelSelect.value && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
-    logUi('info', 'run.start.requested', { model: modelSelect.value || 'local', fullAccess: fullAccessEnabled(), network: get('studio-agent-record-network').checked })
+    logUi('info', 'run.start.requested', { model: modelSelect.value || 'local', fullAccess: fullAccessEnabled(), network: get('studio-agent-record-network').checked, historyTurns: history.length })
     const snapshot = await invoke('start-run', {
       contextRef: selection.contextRef, goal: goal.value, mode: modelSelect.value ? 'execute' : 'analyze',
-      recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(),
+      recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(), history,
       ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })
-    selection = undefined
     goal.value = ''
     updateGoalCount()
     sessionStorage.setItem('studio-run-id', snapshot.runId)
