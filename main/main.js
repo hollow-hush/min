@@ -68,6 +68,17 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows', 'true')
 
 var userDataPath = app.getPath('userData')
 
+const { createLogger } = require(path.join(__dirname, 'dist/studio-packages/logging/logger.mts'))
+let studioLogDirectory = process.env.BROWSER_STUDIO_LOG_DIR || path.join(process.cwd(), 'log')
+try { fs.mkdirSync(studioLogDirectory, { recursive: true }) } catch { studioLogDirectory = path.join(userDataPath, 'log') }
+const studioLogger = createLogger({ directory: studioLogDirectory })
+studioLogger.info('app.boot', { version: app.getVersion(), electron: process.versions.electron, node: process.versions.node,
+  cwd: process.cwd(), logDirectory: studioLogger.directory })
+process.on('uncaughtExceptionMonitor', error => studioLogger.error('process.uncaught-exception', { error }))
+process.on('unhandledRejection', reason => studioLogger.error('process.unhandled-rejection', { error: reason }))
+app.on('render-process-gone', (_event, contents, details) => studioLogger.error('process.render-gone', { webContentsId: contents.id, details }))
+app.on('child-process-gone', (_event, details) => studioLogger.error('process.child-gone', { details }))
+
 settings.initialize(userDataPath)
 
 if (settings.get('userSelectedLanguage')) {

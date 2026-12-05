@@ -12,7 +12,8 @@ const studioCommandErrors = new Set([
   'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED',
   'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
   'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
-  'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE'
+  'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE',
+  'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE'
 ])
 let studioService
 
@@ -72,7 +73,8 @@ function studioGetService () {
       },
       request: options => electron.net.request(options),
       schedulerOnline: () => electron.net.isOnline(),
-      validateEndpoint
+      validateEndpoint,
+      logger: studioLogger
     })
   }
   return studioService
@@ -173,17 +175,56 @@ ipc.on('studio-demo:action', (event, payload) => {
 for (const [channel, method] of Object.entries(studioHandlers)) {
   ipc.handle(channel, async (event, args) => {
     if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
+    const startedAt = Date.now()
     try {
       const result = await studioGetService()[method](event.sender, args)
       if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
       studioTrackRun(event.sender, result)
+      studioLogger.debug('ipc.done', { channel, durationMs: Date.now() - startedAt })
       return result
     } catch (error) {
       const code = error?.code || error?.message
-      return { error: studioCommandErrors.has(code) ? code : 'WORKBENCH_REQUEST_FAILED' }
+      const safe = studioCommandErrors.has(code) ? code : 'WORKBENCH_REQUEST_FAILED'
+      studioLogger[safe === 'WORKBENCH_REQUEST_FAILED' ? 'error' : 'warn']('ipc.failed', { channel, method, code: safe, durationMs: Date.now() - startedAt, error })
+      return { error: safe }
     }
   })
 }
+
+ipc.handle('workbench:get-log-info', event => {
+  if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
+  return studioLogger.infoSnapshot()
+})
+
+ipc.handle('workbench:set-log-level', (event, args) => {
+  if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
+  const level = args?.level
+  if (!['debug', 'info', 'warn', 'error'].includes(level)) return { error: 'INVALID_LOG_LEVEL' }
+  studioLogger.setLevel(level)
+  studioLogger.info('log.level.changed', { level })
+  return { level }
+})
+
+ipc.handle('workbench:open-log-directory', async event => {
+  if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
+  const failure = await shell.openPath(studioLogger.directory)
+  if (failure) {
+    studioLogger.error('log.open.failed', { directory: studioLogger.directory, failure })
+    return { error: 'LOG_UNAVAILABLE' }
+  }
+  return { opened: true }
+})
+
+ipc.handle('workbench:renderer-log', (event, args) => {
+  if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
+  const level = args?.level
+  const name = args?.event
+  if (!['debug', 'info', 'warn', 'error'].includes(level) || typeof name !== 'string' || !/^[a-zA-Z0-9_.-]{1,80}$/.test(name)) {
+    return { error: 'INVALID_ARGUMENTS' }
+  }
+  studioLogger[level]('renderer.' + name, { detail: args?.detail })
+  return { ok: true }
+})
 
 const studioEventTimer = setInterval(studioSendRunEvents, 100)
 studioEventTimer.unref()

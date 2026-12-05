@@ -12,6 +12,9 @@ module.exports = function setupStudioWorkbench () {
   const bind = get('studio-bind-context')
   const modelSelect = get('studio-agent-model')
   const share = get('studio-agent-share')
+  const fullAccessInput = get('studio-agent-full-access')
+  const fullAccessSetting = get('studio-settings-full-access')
+  const logSettingsGroup = get('studio-settings-logs')
   const main = get('studio-agent-main')
   const settings = get('studio-settings')
   const settingsButton = get('studio-open-settings')
@@ -43,7 +46,8 @@ module.exports = function setupStudioWorkbench () {
     SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
     CONTEXT_UNAVAILABLE: '请等待页面加载完成。',
-    ACTION_FAILED: '观察没有完成，请检查页面后重试。',
+    ACTION_FAILED: '操作没有完成，请检查页面后重试。',
+    RESULT_UNKNOWN: '点击或写入已经发出，但页面在返回结果前发生了变化。请查看运行日志确认实际结果。',
     INVALID_COMMAND: '当前运行不能执行这个命令。',
     INVALID_ARGUMENTS: '请检查必填字段后重试。',
     INVALID_MODEL_ENDPOINT: '请输入完整的 HTTPS API 地址，或本机回环地址。',
@@ -164,6 +168,38 @@ module.exports = function setupStudioWorkbench () {
     else delete settingsStatus.dataset.tone
   }
 
+  function fullAccessEnabled () {
+    return fullAccessInput.checked
+  }
+
+  function setFullAccess (enabled, persist = true) {
+    fullAccessInput.checked = enabled
+    fullAccessSetting.checked = enabled
+    get('studio-full-access-note').hidden = !enabled
+    panel.classList.toggle('studio-full-access-on', enabled)
+    if (persist) {
+      try { localStorage.setItem('studio-full-access', enabled ? '1' : '0') } catch { /* Local storage can be unavailable. */ }
+    }
+  }
+
+  function logUi (level, event, detail) {
+    try {
+      ipc.invoke('workbench:renderer-log', { level, event, detail }).catch(() => {})
+    } catch { /* Logging must not interrupt the UI. */ }
+  }
+
+  async function refreshLogInfo () {
+    try {
+      const info = await invoke('get-log-info', {})
+      get('studio-log-directory').textContent = info.directory
+      get('studio-log-level').value = info.level
+      const latest = String(info.file || '').split(/[\\/]/).pop()
+      get('studio-log-summary').textContent = '保留 ' + info.retentionDays + ' 天 · 当前文件 ' + latest
+    } catch {
+      get('studio-log-summary').textContent = '暂时无法读取日志信息。'
+    }
+  }
+
   function openModelSettings () {
     showSettings(true, false)
     modelSettingsGroup.open = true
@@ -178,7 +214,10 @@ module.exports = function setupStudioWorkbench () {
     settingsButton.setAttribute('aria-expanded', String(open))
     panel.classList.toggle('studio-settings-open', open)
     settings.scrollTop = 0
-    if (open) setSettingsStatus('')
+    if (open) {
+      setSettingsStatus('')
+      refreshLogInfo()
+    }
     if (!focus) return
     if (open) settingsBack.focus()
     else settingsButton.focus()
@@ -325,6 +364,17 @@ module.exports = function setupStudioWorkbench () {
         settingsAction.textContent = '打开模型设置'
         settingsAction.addEventListener('click', openModelSettings)
         error.append(settingsAction)
+      } else if (snapshot.status === 'UNKNOWN' || snapshot.reason === 'RESULT_UNKNOWN' || snapshot.reason === 'ACTION_FAILED') {
+        const logAction = document.createElement('button')
+        logAction.className = 'studio-chat-error-action'
+        logAction.textContent = '查看运行日志'
+        logAction.addEventListener('click', () => {
+          showSettings(true)
+          logSettingsGroup.open = true
+          logSettingsGroup.scrollIntoView({ block: 'start' })
+          refreshLogInfo()
+        })
+        error.append(logAction)
       }
       bubble.append(error)
     } else if (snapshot.status === 'RUNNING' && !hasBody) {
@@ -502,6 +552,7 @@ module.exports = function setupStudioWorkbench () {
     try {
       await work()
     } catch (error) {
+      logUi('error', 'ui.request.failed', { code: error.message, settings: !settings.hidden })
       const message = errors[error.message] || 'Agent 无法完成这个请求。'
       status.textContent = message
       if (!settings.hidden) setSettingsStatus(message, 'error')
@@ -629,6 +680,27 @@ module.exports = function setupStudioWorkbench () {
     updateGoalCount()
     updateButtons()
   })
+  for (const input of [fullAccessInput, fullAccessSetting]) {
+    input.addEventListener('change', () => setFullAccess(input.checked))
+  }
+  try { setFullAccess(localStorage.getItem('studio-full-access') === '1', false) } catch { setFullAccess(false, false) }
+  const savedLogLevel = (() => { try { return localStorage.getItem('studio-log-level') } catch { return null } })()
+  if (['debug', 'info', 'warn', 'error'].includes(savedLogLevel)) {
+    get('studio-log-level').value = savedLogLevel
+    ipc.invoke('workbench:set-log-level', { level: savedLogLevel }).catch(() => {})
+  }
+  logSettingsGroup.addEventListener('toggle', () => { if (logSettingsGroup.open) refreshLogInfo() })
+  get('studio-refresh-log').addEventListener('click', () => request(refreshLogInfo))
+  get('studio-open-log-directory').addEventListener('click', () => request(async () => {
+    await invoke('open-log-directory', {})
+    await refreshLogInfo()
+  }))
+  get('studio-log-level').addEventListener('change', () => request(async () => {
+    const level = get('studio-log-level').value
+    await invoke('set-log-level', { level })
+    try { localStorage.setItem('studio-log-level', level) } catch { /* Local storage can be unavailable. */ }
+    await refreshLogInfo()
+  }))
   for (const suggestion of panel.querySelectorAll('[data-studio-goal]')) {
     suggestion.addEventListener('click', () => {
       goal.value = suggestion.dataset.studioGoal
@@ -1232,9 +1304,10 @@ module.exports = function setupStudioWorkbench () {
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
     const draft = modelSelect.value && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
+    logUi('info', 'run.start.requested', { model: modelSelect.value || 'local', fullAccess: fullAccessEnabled(), network: get('studio-agent-record-network').checked })
     const snapshot = await invoke('start-run', {
       contextRef: selection.contextRef, goal: goal.value, mode: modelSelect.value ? 'execute' : 'analyze',
-      recordNetwork: get('studio-agent-record-network').checked,
+      recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(),
       ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })

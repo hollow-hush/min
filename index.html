@@ -229,6 +229,11 @@
               <div class="studio-chat-composer-toolbar">
                 <div class="studio-chat-selects">
                   <label class="studio-chat-select" for="studio-agent-model"><span>模型</span><select id="studio-agent-model"><option value="">本地观察</option></select></label>
+                  <label class="studio-full-access" for="studio-agent-full-access" title="自动放行所有工具动作，不再逐次确认；仍受绑定站点和工具范围限制">
+                    <input id="studio-agent-full-access" type="checkbox" />
+                    <span class="studio-full-access-track" aria-hidden="true"><span></span></span>
+                    <span>完全模式</span>
+                  </label>
                 </div>
                 <button id="studio-agent-start" class="studio-button studio-button-primary studio-send" disabled>
                   <span id="studio-start-label">开始</span><i class="i carbon:arrow-up-right" aria-hidden="true"></i>
@@ -236,6 +241,7 @@
               </div>
               <div class="studio-chat-composer-foot">
                 <button id="studio-open-model-settings" class="studio-text-button" type="button"><i class="i carbon:settings" aria-hidden="true"></i><span>模型设置</span></button>
+                <span id="studio-full-access-note" class="studio-full-access-note" hidden>完全模式 · 操作直接执行</span>
                 <span class="studio-section-note" id="studio-goal-count">0 / 2000</span>
               </div>
               <label id="studio-agent-consent" class="studio-consent" hidden><input id="studio-agent-share" type="checkbox" /><span id="studio-agent-model-scope"></span></label>
@@ -294,6 +300,8 @@
                 <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
               </summary>
               <div class="studio-tool-body studio-form-stack">
+                <label class="studio-check studio-danger-check"><input id="studio-settings-full-access" type="checkbox" /><span>完全模式：浏览器点击、填写和请求发送都不再逐次确认</span></label>
+                <p class="studio-note">只跳过当前 Agent 运行的操作确认，不会扩大绑定站点或工具范围；调度等无人值守运行仍会暂停。</p>
                 <label class="studio-check"><input id="studio-agent-record-network" type="checkbox" /><span>记录本次运行的网络证据</span></label>
                 <details id="studio-network" class="studio-disclosure" hidden>
                   <summary>网络请求</summary>
@@ -458,6 +466,30 @@
                   <button id="studio-export-cancel" class="studio-button studio-button-secondary" disabled>取消导出</button>
                 </div>
                 <p id="studio-export-status" class="studio-note" role="status"></p>
+              </div>
+            </details>
+
+            <details id="studio-settings-logs" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:document" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>运行日志与诊断</strong><small>debug / info / warn / error，按天保存</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <label for="studio-log-level">日志级别</label>
+                <select id="studio-log-level">
+                  <option value="debug">debug（最详细）</option>
+                  <option value="info">info</option>
+                  <option value="warn">warn</option>
+                  <option value="error">error</option>
+                </select>
+                <div class="studio-button-row">
+                  <button id="studio-open-log-directory" class="studio-button studio-button-secondary" type="button">打开日志目录</button>
+                  <button id="studio-refresh-log" class="studio-button studio-button-secondary" type="button">刷新</button>
+                </div>
+                <code id="studio-log-directory" class="studio-log-path">启动后显示</code>
+                <p id="studio-log-summary" class="studio-note" role="status"></p>
+                <p class="studio-note">日志保存在应用当前目录的 log 文件夹，每天一个文件，仅保留最近 7 天；密钥、Cookie、Authorization 和表单值不会写入。</p>
               </div>
             </details>
 

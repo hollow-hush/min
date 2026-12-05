@@ -2364,6 +2364,97 @@ p.studio-note {
 .studio-chat-composer-foot .studio-section-note {
   font-size: 8px;
 }
+
+.studio-full-access {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-end;
+  min-height: 28px;
+  padding: 0 7px;
+  color: var(--studio-muted);
+  font-family: var(--studio-mono);
+  font-size: 8.5px;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.studio-full-access input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.studio-full-access-track {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 13px;
+  background: var(--studio-line-strong);
+  border-radius: 999px;
+  transition: background 120ms ease;
+}
+.studio-full-access-track > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 9px;
+  height: 9px;
+  background: var(--studio-surface-raised);
+  border-radius: 50%;
+  transition: transform 120ms ease;
+}
+.studio-full-access input:checked + .studio-full-access-track {
+  background: var(--studio-accent);
+}
+.studio-full-access input:checked + .studio-full-access-track > span {
+  transform: translateX(9px);
+}
+.studio-full-access input:focus-visible + .studio-full-access-track {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+.studio-full-access:has(input:checked) {
+  color: var(--studio-accent-ink);
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent-line);
+}
+.studio-full-access-note {
+  flex: 1;
+  color: var(--studio-accent-ink);
+  font-family: var(--studio-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  text-align: right;
+  white-space: nowrap;
+}
+.studio-danger-check {
+  padding: 7px 8px;
+  color: var(--studio-accent-ink);
+  background: var(--studio-accent-soft);
+  border: 1px dashed var(--studio-accent-line);
+  border-radius: 7px;
+}
+.studio-log-path {
+  display: block;
+  padding: 7px 8px;
+  overflow-wrap: anywhere;
+  color: var(--studio-ink-soft);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+  line-height: 1.45;
+  background: var(--studio-surface-sunken);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+}
+
 .studio-chat-composer .studio-consent {
   margin-top: 1px;
   padding: 6px 8px;
