@@ -14,6 +14,7 @@ module.exports = function setupStudioWorkbench () {
   const share = get('studio-agent-share')
   const fullAccessInput = get('studio-agent-full-access')
   const fullAccessSetting = get('studio-settings-full-access')
+  const turnLimitInput = get('studio-model-turn-limit')
   const logSettingsGroup = get('studio-settings-logs')
   const main = get('studio-agent-main')
   const settings = get('studio-settings')
@@ -62,7 +63,7 @@ module.exports = function setupStudioWorkbench () {
     MODEL_SERVICE_ERROR: '模型服务暂时不可用，请稍后重试。',
     WORKBENCH_REQUEST_FAILED: '工作台请求没有完成，请重试；如果持续出现，请查看主进程日志。',
     INVALID_MODEL_RESPONSE: '模型返回了无效响应。',
-    MODEL_BUDGET_EXCEEDED: '分析已达到模型调用上限。',
+    MODEL_BUDGET_EXCEEDED: '已达到本次任务的模型轮次上限。请在设置 → 运行与网络调整“单次任务模型轮次上限”后重试。',
     RATE_LIMITED: '模型端点正在限流。',
     TIMEOUT: '模型响应超时。',
     NETWORK_UNAVAILABLE: '本次运行没有可用的网络证据。',
@@ -182,6 +183,20 @@ module.exports = function setupStudioWorkbench () {
     panel.classList.toggle('studio-full-access-on', enabled)
     if (persist) {
       try { localStorage.setItem('studio-full-access', enabled ? '1' : '0') } catch { /* Local storage can be unavailable. */ }
+    }
+  }
+
+  function modelTurnLimit () {
+    const value = Number(turnLimitInput.value)
+    return Number.isInteger(value) && value >= 1 && value <= 30 ? value : 12
+  }
+
+  function setModelTurnLimit (value, persist = true) {
+    const next = Number(value)
+    const limit = Number.isInteger(next) && next >= 1 && next <= 30 ? next : 12
+    turnLimitInput.value = String(limit)
+    if (persist) {
+      try { localStorage.setItem('studio-model-turn-limit', String(limit)) } catch { /* Local storage can be unavailable. */ }
     }
   }
 
@@ -424,6 +439,9 @@ module.exports = function setupStudioWorkbench () {
       const detail = document.createElement('p')
       detail.textContent = errors[snapshot.reason] ||
         (snapshot.status === 'CANCELLED' ? '这次运行已取消，可以修改目标后重新开始。' : '运行没有完成，请检查页面或模型设置后重试。')
+      if (snapshot.reason === 'MODEL_BUDGET_EXCEEDED' && snapshot.maxTurns) {
+        detail.textContent = '已达到本次任务的模型轮次上限（' + snapshot.maxTurns + ' 轮）。请在设置 → 运行与网络调整“单次任务模型轮次上限”后重试。'
+      }
       error.append(title, detail)
       if (snapshot.reason?.startsWith('MODEL_')) {
         const settingsAction = document.createElement('button')
@@ -787,6 +805,11 @@ module.exports = function setupStudioWorkbench () {
     input.addEventListener('change', () => setFullAccess(input.checked))
   }
   try { setFullAccess(localStorage.getItem('studio-full-access') === '1', false) } catch { setFullAccess(false, false) }
+  try {
+    const savedTurnLimit = localStorage.getItem('studio-model-turn-limit')
+    if (savedTurnLimit !== null) setModelTurnLimit(savedTurnLimit, false)
+  } catch { setModelTurnLimit(12, false) }
+  turnLimitInput.addEventListener('change', () => setModelTurnLimit(turnLimitInput.value))
   const savedLogLevel = (() => { try { return localStorage.getItem('studio-log-level') } catch { return null } })()
   if (['debug', 'info', 'warn', 'error'].includes(savedLogLevel)) {
     get('studio-log-level').value = savedLogLevel
@@ -1418,10 +1441,11 @@ module.exports = function setupStudioWorkbench () {
     }
     const history = historyForRequest()
     const draft = modelSelect.value && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
-    logUi('info', 'run.start.requested', { model: modelSelect.value || 'local', fullAccess: fullAccessEnabled(), network: get('studio-agent-record-network').checked, historyTurns: history.length })
+    const maxTurns = modelTurnLimit()
+    logUi('info', 'run.start.requested', { model: modelSelect.value || 'local', fullAccess: fullAccessEnabled(), network: get('studio-agent-record-network').checked, historyTurns: history.length, maxTurns })
     const snapshot = await invoke('start-run', {
       contextRef: selection.contextRef, goal: goal.value, mode: modelSelect.value ? 'execute' : 'analyze',
-      recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(), history,
+      recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(), history, maxTurns,
       ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
       ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
     })
