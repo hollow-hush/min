@@ -301,8 +301,8 @@
               </summary>
               <div class="studio-tool-body studio-form-stack">
                 <label for="studio-model-turn-limit">单次任务模型轮次上限</label>
-                <input id="studio-model-turn-limit" type="number" min="1" max="30" step="1" value="12" inputmode="numeric" />
-                <p class="studio-note">Agent 每次发送目标后最多请求模型 12 轮（可在 1–30 之间调整）。达到上限会停止并提示，避免无限循环消耗调用额度。</p>
+                <input id="studio-model-turn-limit" type="number" min="-1" max="1000" step="1" value="12" inputmode="numeric" />
+                <p class="studio-note">Agent 每次发送目标后最多请求模型 12 轮，可填 1–1000；填 -1 表示不限制。达到上限会停止并提示。</p>
                 <label class="studio-check studio-danger-check"><input id="studio-settings-full-access" type="checkbox" /><span>完全模式：浏览器点击、填写和请求发送都不再逐次确认</span></label>
                 <p class="studio-note">只跳过当前 Agent 运行的操作确认，不会扩大绑定站点或工具范围；调度等无人值守运行仍会暂停。</p>
                 <label class="studio-check"><input id="studio-agent-record-network" type="checkbox" /><span>记录本次运行的网络证据</span></label>

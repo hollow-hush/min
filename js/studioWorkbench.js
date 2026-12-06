@@ -188,12 +188,13 @@ module.exports = function setupStudioWorkbench () {
 
   function modelTurnLimit () {
     const value = Number(turnLimitInput.value)
-    return Number.isInteger(value) && value >= 1 && value <= 30 ? value : 12
+    if (value === -1) return -1
+    return Number.isInteger(value) && value >= 1 && value <= 1000 ? value : 12
   }
 
   function setModelTurnLimit (value, persist = true) {
     const next = Number(value)
-    const limit = Number.isInteger(next) && next >= 1 && next <= 30 ? next : 12
+    const limit = next === -1 || (Number.isInteger(next) && next >= 1 && next <= 1000) ? next : 12
     turnLimitInput.value = String(limit)
     if (persist) {
       try { localStorage.setItem('studio-model-turn-limit', String(limit)) } catch { /* Local storage can be unavailable. */ }
@@ -697,7 +698,7 @@ module.exports = function setupStudioWorkbench () {
     get('studio-skill-model-consent').checked = false
     get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
     get('studio-agent-consent').hidden = !model
-    const fields = '目标、对话历史、页面信息、工具结果和提取字段'
+    const fields = '目标、对话历史、页面信息、子 Agent 摘要、工具结果和提取字段'
     get('studio-agent-model-scope').textContent = model
       ? '发送' + fields + (selection ? '（来自 ' + selection.origin + '）' : '') + '到 ' + model.endpoint
       : ''
