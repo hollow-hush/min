@@ -47,7 +47,7 @@ module.exports = function setupStudioWorkbench () {
     DOCUMENT_CHANGED: '页面已经变化，继续时会重新检查当前页面。',
     SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
-    CONTEXT_UNAVAILABLE: '页面仍在加载，或直播页没有可读取的正文。请等页面主体加载完成后再绑定；一直失败时先切换到普通页面。',
+    CONTEXT_UNAVAILABLE: '页面没有可读取的正文，或当前页面不支持调试读取。请确认页面已打开且不是浏览器内部页面，再重试。',
     ACTION_FAILED: '操作没有完成，请检查页面后重试。',
     RESULT_UNKNOWN: '点击或写入已经发出，但页面在返回结果前发生了变化。请查看运行日志确认实际结果。',
     INVALID_COMMAND: '当前运行不能执行这个命令。',
