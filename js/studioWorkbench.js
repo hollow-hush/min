@@ -694,6 +694,7 @@ module.exports = function setupStudioWorkbench () {
     const model = modelSettings.get(modelSelect.value)
     share.checked = false
     get('studio-demo-share').checked = false
+    get('studio-demo-analysis-share').checked = false
     get('studio-skill-share-run').checked = false
     get('studio-skill-model-consent').checked = false
     get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
@@ -924,6 +925,9 @@ module.exports = function setupStudioWorkbench () {
   const demoFlowCurl = get('studio-demo-flow-curl')
   const demoFlowParameters = get('studio-demo-flow-parameters')
   const demoShare = get('studio-demo-share')
+  const demoAnalysisShare = get('studio-demo-analysis-share')
+  const demoAnalyze = get('studio-demo-analyze')
+  const demoAnalysis = get('studio-demo-analysis')
   const skillText = get('studio-skill-json')
   const skillDraftButton = get('studio-skill-draft')
   const skillShareRun = get('studio-skill-share-run')
@@ -1059,6 +1063,8 @@ module.exports = function setupStudioWorkbench () {
     demoStart.disabled = requestPending || !selection || Boolean(demo?.active)
     demoStop.disabled = requestPending || !demo?.active
     demoShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
+    demoAnalysisShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
+    demoAnalyze.disabled = requestPending || !demo || demo.active || !modelSelect.value || !demoAnalysisShare.checked
     skillDraftButton.disabled = demoShare.disabled || !demoShare.checked
     skillShareRun.disabled = requestPending || !selection || run?.status !== 'SUCCEEDED' || !modelSelect.value
     skillFromRun.disabled = skillShareRun.disabled || !skillShareRun.checked
@@ -1118,6 +1124,9 @@ module.exports = function setupStudioWorkbench () {
     if (!selection) return
     demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true })
     demoShare.checked = false
+    demoAnalysisShare.checked = false
+    demoAnalysis.hidden = true
+    demoAnalysis.replaceChildren()
     demoEvidence.textContent = '正在录制演示：' + demo.origin
     showDemoFlow(undefined)
   }))
@@ -1167,6 +1176,28 @@ module.exports = function setupStudioWorkbench () {
     graphButton.textContent = '关闭图编辑器'
   }))
   demoShare.addEventListener('change', updateSkillButtons)
+  demoAnalysisShare.addEventListener('change', updateSkillButtons)
+  demoAnalyze.addEventListener('click', () => request(async () => {
+    if (!demo || demo.active || !modelSelect.value || !demoAnalysisShare.checked) return
+    demoAnalysisShare.checked = false
+    demoAnalysis.hidden = false
+    demoAnalysis.replaceChildren()
+    const pending = document.createElement('p')
+    pending.className = 'studio-note'
+    pending.textContent = 'Agent 正在分析这次录制…'
+    demoAnalysis.append(pending)
+    try {
+      const result = await invoke('analyze-demo', { id: demo.id, modelId: modelSelect.value, authorized: true })
+      demoAnalysis.replaceChildren(renderMarkdown(result.text))
+      setSettingsStatus('录制分析完成。', 'success')
+    } catch (error) {
+      const failed = document.createElement('p')
+      failed.className = 'studio-note'
+      failed.textContent = '分析没有完成：' + (errors[error.message] || error.message)
+      demoAnalysis.replaceChildren(failed)
+      throw error
+    }
+  }))
   skillSave.addEventListener('click', () => request(async () => {
     let document
     try { document = JSON.parse(skillText.value) } catch { /* YAML is parsed and validated in the main process. */ }

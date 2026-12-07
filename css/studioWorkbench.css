@@ -2455,6 +2455,17 @@ p.studio-note {
   border-radius: 6px;
 }
 
+
+.studio-demo-analysis {
+  padding: 10px 11px;
+  background: var(--studio-surface-raised);
+  border: 1px solid var(--studio-line);
+  border-radius: 8px;
+}
+.studio-demo-analysis:empty {
+  display: none;
+}
+
 .studio-chat-composer .studio-consent {
   margin-top: 1px;
   padding: 6px 8px;

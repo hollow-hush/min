@@ -137,6 +137,7 @@ const studioHandlers = {
   'workbench:reconcile-unknown-request': 'reconcileUnknownRequest',
   'workbench:start-demo': 'startDemo',
   'workbench:stop-demo': 'stopDemo',
+  'workbench:analyze-demo': 'analyzeDemo',
   'workbench:draft-skill': 'draftSkill',
   'workbench:draft-skill-from-run': 'draftSkillFromRun',
   'workbench:save-skill-draft': 'saveSkillDraft',
