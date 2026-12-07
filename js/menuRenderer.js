@@ -86,7 +86,13 @@ module.exports = {
     ipc.on('studio-open-tab', function (e, data) {
       if (modalMode.enabled() || focusMode.enabled()) return
       const tabId = tabs.add({ id: data.tabId, url: data.url, private: data.private, studioProfileId: data.profileId })
-      browserUI.addTab(tabId, { enterEditMode: false })
+      browserUI.addTab(tabId, { enterEditMode: false, openInBackground: data.background === true })
+    })
+
+    ipc.on('studio-close-task-tab', function (e, tabId) {
+      if (!webviews.hasViewForTab(tabId)) return
+      if (tabId === tabs.getSelected()) browserUI.closeTab(tabId)
+      else browserUI.destroyTab(tabId)
     })
 
     ipc.on('saveCurrentPage', async function () {

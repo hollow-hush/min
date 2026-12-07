@@ -76,6 +76,12 @@ function studioTabTarget (contents, tabId) {
     ...profile,
     tabId,
     windowId: owner.id,
+    captureClickWindow: handler => {
+      studioClickWindows.set(profile.webContents, handler)
+      return () => {
+        if (studioClickWindows.get(profile.webContents) === handler) studioClickWindows.delete(profile.webContents)
+      }
+    },
     isAvailable: () => Boolean(studioWindow(contents) && studioTabProfiles.get(tabId) === profile &&
       getView(tabId)?.webContents === profile.webContents)
   }
@@ -89,23 +95,31 @@ function studioOrigin (value) {
   return null
 }
 
-async function studioOpenTab (contents, profile, url) {
+async function studioOpenTab (contents, profile, url, { temporary = false } = {}) {
   const origin = studioOrigin(url)
   if (!studioWindow(contents) || !origin) throw new Error('INVALID_CONTEXT')
   const tabId = require('node:crypto').randomUUID()
-  const pending = { ...profile, windowContentsId: contents.id, origin, ...Promise.withResolvers() }
+  const pending = { ...profile, windowContentsId: contents.id, origin, temporary, ...Promise.withResolvers() }
   studioRequestedTabs.set(tabId, pending)
   const timedOut = setTimeout(() => pending.reject(new Error('TAB_NOT_READY')), 10000)
   const closed = () => pending.reject(new Error('CONTEXT_CLOSED'))
+  const closeTemporaryTab = () => {
+    if (temporary && studioWindow(contents)) contents.send('studio-close-task-tab', tabId)
+  }
   contents.once('destroyed', closed)
   try {
     contents.send('studio-open-tab', {
       tabId,
       url: new URL(url).href,
+      background: temporary,
       private: profile.private,
       profileId: !profile.private && profile.profileId !== 'default' ? profile.profileId : undefined
     })
-    return await pending.promise
+    const tab = await pending.promise
+    return temporary ? { ...tab, closeTemporaryTab } : tab
+  } catch (error) {
+    closeTemporaryTab()
+    throw error
   } finally {
     contents.removeListener('destroyed', closed)
     studioRequestedTabs.delete(tabId)
@@ -148,12 +162,12 @@ module.exports.studioBrowserTabs = {
     const partition = studioProfilePartition(profileId)
     return studioOpenTab(contents, { profileId, partition, private: false }, url)
   },
-  async openTaskTab (contents, { sourceTabId, url, authorized }) {
+  async openTaskTab (contents, { sourceTabId, url, authorized, temporary }) {
     const source = studioTabTarget(contents, sourceTabId)
     if (authorized !== true || !studioOrigin(url) || studioOrigin(url) !== studioOrigin(source.webContents.getURL())) {
       throw new Error('PERMISSION_DENIED')
     }
     const { profileId, partition } = source
-    return studioOpenTab(contents, { profileId, partition, private: source.private }, url)
+    return studioOpenTab(contents, { profileId, partition, private: source.private }, url, { temporary })
   }
 }

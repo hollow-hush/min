@@ -2,6 +2,8 @@ var viewMap = {} // id: view
 var viewStateMap = {} // id: view state
 
 var temporaryPopupViews = {} // id: view
+const studioClickWindows = new WeakMap()
+const studioTemporaryTaskPages = new WeakSet()
 
 // rate limit on "open in app" requests
 var globalLaunchRequests = 0
@@ -89,10 +91,25 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
   })
 
   view.webContents.setWindowOpenHandler(function (details) {
+    if (studioTemporaryTaskPages.has(view.webContents)) return { action: 'deny' }
     if (details.url && !filterPopups(details.url)) {
       return {
         action: 'deny'
       }
+    }
+
+    const studioClick = studioClickWindows.get(view.webContents)
+    if (studioClick) {
+      studioClick(details.url, () => {
+        const options = { httpReferrer: details.referrer }
+        if (details.postBody) {
+          const { contentType, boundary, data } = details.postBody
+          options.postData = data
+          options.extraHeaders = 'Content-Type: ' + contentType + (boundary ? '; boundary=' + boundary : '')
+        }
+        return view.webContents.loadURL(details.url, options)
+      })
+      return { action: 'deny' }
     }
 
     /*
@@ -348,6 +365,7 @@ ipc.on('createView', function (e, args) {
   const profileId = pending?.profileId || (shell && studioValidProfileId(args.studioProfileId) ? args.studioProfileId : null)
   const preferences = profileId ? { partition: pending?.partition || studioProfilePartition(profileId) } : args.webPreferences
   const view = createView(pending ? null : args.existingViewId, args.id, preferences, args.boundsString, args.events)
+  if (pending?.temporary) studioTemporaryTaskPages.add(view.webContents)
   if (shell) {
     studioTrackCreatedTab(e.sender, args.id, view.webContents, preferences?.partition, profileId, pending)
   }

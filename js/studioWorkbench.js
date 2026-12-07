@@ -52,6 +52,12 @@ module.exports = function setupStudioWorkbench () {
     RESULT_UNKNOWN: '点击或写入已经发出，但页面在返回结果前发生了变化。请查看运行日志确认实际结果。',
     INVALID_COMMAND: '当前运行不能执行这个命令。',
     INVALID_ARGUMENTS: '请检查必填字段后重试。',
+    INVALID_SOURCE_SELECTOR: '提取范围需要有效的 CSS 选择器。',
+    INVALID_FIELD_SELECTOR: '提取字段需要有效的 CSS 选择器。',
+    INVALID_TABLE: '未定位到受支持的表格。',
+    TABLE_HEADER_MISMATCH: '表头缺失或字段与列标题不匹配。',
+    SUBAGENT_USE_CURRENT_TAB: '可直接在当前标签页完成。',
+    SUBAGENT_BUDGET_EXCEEDED: '子 Agent 的模型轮次不足。',
     INVALID_MODEL_ENDPOINT: '请输入完整的 HTTPS API 地址，或本机回环地址。',
     MODEL_AUTHORIZATION_REQUIRED: '开始前请确认所选模型和发送的数据。',
     MODEL_CONFIGURATION_REQUIRED: '开始前请先保存模型和 API 密钥。',
@@ -546,6 +552,8 @@ module.exports = function setupStudioWorkbench () {
         const state = document.createElement('span')
         state.className = 'studio-step-state'
         state.textContent = stepLabels[step.status] || labels[step.status] || step.status
+        const reason = step.result?.code
+        if (reason) state.title = errors[reason] || reason
         body.append(name, state)
         row.append(marker, body)
         timeline.append(row)
