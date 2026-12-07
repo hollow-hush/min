@@ -226,6 +226,14 @@ module.exports = function setupStudioWorkbench () {
     get('studio-agent-endpoint').focus()
   }
 
+  function openRunSettings () {
+    showSettings(true, false)
+    const group = get('studio-settings-run')
+    group.open = true
+    group.scrollIntoView({ block: 'start' })
+    get('studio-model-turn-limit').focus()
+  }
+
   function showSettings (open, focus = true) {
     settings.hidden = !open
     main.hidden = open
@@ -441,10 +449,18 @@ module.exports = function setupStudioWorkbench () {
       detail.textContent = errors[snapshot.reason] ||
         (snapshot.status === 'CANCELLED' ? '这次运行已取消，可以修改目标后重新开始。' : '运行没有完成，请检查页面或模型设置后重试。')
       if (snapshot.reason === 'MODEL_BUDGET_EXCEEDED' && snapshot.maxTurns) {
-        detail.textContent = '已达到本次任务的模型轮次上限（' + snapshot.maxTurns + ' 轮）。请在设置 → 运行与网络调整“单次任务模型轮次上限”后重试。'
+        detail.textContent = '已达到本次任务的模型轮次上限（' + snapshot.maxTurns + ' 轮）。' +
+          (snapshot.fullAccess ? '完全模式只跳过操作确认，不会解除模型轮次上限。' : '') +
+          '请在设置 → 运行与网络把“单次任务模型轮次上限”设为 -1 后重试。'
       }
       error.append(title, detail)
-      if (snapshot.reason?.startsWith('MODEL_')) {
+      if (snapshot.reason === 'MODEL_BUDGET_EXCEEDED') {
+        const settingsAction = document.createElement('button')
+        settingsAction.className = 'studio-chat-error-action'
+        settingsAction.textContent = '调整轮次上限'
+        settingsAction.addEventListener('click', openRunSettings)
+        error.append(settingsAction)
+      } else if (snapshot.reason?.startsWith('MODEL_')) {
         const settingsAction = document.createElement('button')
         settingsAction.className = 'studio-chat-error-action'
         settingsAction.textContent = '打开模型设置'
