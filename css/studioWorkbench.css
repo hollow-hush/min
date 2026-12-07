@@ -1981,6 +1981,18 @@ p.studio-note {
 #studio-agent-context blockquote {
   max-height: 54px;
 }
+
+.studio-context-error {
+  margin: 0;
+  padding: 7px 9px;
+  color: var(--studio-accent-ink);
+  font-size: 10px;
+  line-height: 1.45;
+  background: var(--studio-accent-soft);
+  border: 1px dashed var(--studio-accent-line);
+  border-radius: 7px;
+}
+
 .studio-chat-context-actions {
   display: flex;
   align-items: center;

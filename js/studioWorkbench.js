@@ -7,6 +7,7 @@ module.exports = function setupStudioWorkbench () {
   const goal = get('studio-agent-goal')
   const status = get('studio-agent-status')
   const contextLabel = get('studio-agent-context')
+  const contextError = get('studio-context-error')
   const result = get('studio-agent-result')
   const start = get('studio-agent-start')
   const bind = get('studio-bind-context')
@@ -46,7 +47,7 @@ module.exports = function setupStudioWorkbench () {
     DOCUMENT_CHANGED: '页面已经变化，继续时会重新检查当前页面。',
     SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
-    CONTEXT_UNAVAILABLE: '请等待页面加载完成。',
+    CONTEXT_UNAVAILABLE: '页面仍在加载，或直播页没有可读取的正文。请等页面主体加载完成后再绑定；一直失败时先切换到普通页面。',
     ACTION_FAILED: '操作没有完成，请检查页面后重试。',
     RESULT_UNKNOWN: '点击或写入已经发出，但页面在返回结果前发生了变化。请查看运行日志确认实际结果。',
     INVALID_COMMAND: '当前运行不能执行这个命令。',
@@ -268,7 +269,13 @@ module.exports = function setupStudioWorkbench () {
     }
   }
 
+  function setContextError (text) {
+    contextError.hidden = !text
+    contextError.textContent = text || ''
+  }
+
   function showContext (context) {
+    setContextError('')
     contextLabel.replaceChildren()
     const title = document.createElement('strong')
     title.className = 'studio-context-title'
@@ -693,6 +700,7 @@ module.exports = function setupStudioWorkbench () {
       logUi('error', 'ui.request.failed', { code: error.message, settings: !settings.hidden })
       const message = errors[error.message] || 'Agent 无法完成这个请求。'
       status.textContent = message
+      if (['INVALID_CONTEXT', 'CONTEXT_UNAVAILABLE', 'DOCUMENT_CHANGED'].includes(error.message)) setContextError(message)
       if (!settings.hidden) setSettingsStatus(message, 'error')
     } finally {
       requestPending = false
@@ -1453,34 +1461,38 @@ module.exports = function setupStudioWorkbench () {
     if (!history.childNodes.length) history.textContent = '此站点与配置下没有最近任务。'
   }
   get('studio-diagnostics-load').addEventListener('click', () => request(showDiagnostics))
-  bind.addEventListener('click', () => request(async () => {
-    selection = await invoke('bind-context', {
-      tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
+  bind.addEventListener('click', () => {
+    setContextError('')
+    status.textContent = '正在绑定页面…'
+    return request(async () => {
+      selection = await invoke('bind-context', {
+        tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
+      })
+      conversation = []
+      committedRunId = undefined
+      run = undefined
+      showContext(selection)
+      get('studio-chat-welcome').hidden = false
+      result.replaceChildren()
+      sessionStorage.removeItem('studio-run-id')
+      requestCheck = undefined
+      unknownRequest.replaceChildren()
+      get('studio-storage-result').textContent = ''
+      skillHistoryResult.textContent = ''
+      resetCrawlContext()
+      scheduleList.replaceChildren()
+      schedulePreview = undefined
+      get('studio-diagnostics-scope').textContent = ''
+      get('studio-diagnostics-runs').replaceChildren()
+      await refreshSchedules()
+      await refreshDatasets()
+      showModelScope()
+      status.textContent = '页面已绑定'
+      status.dataset.state = 'READY'
+      panel.dataset.state = 'READY'
+      get('studio-activity-note').textContent = ''
     })
-    conversation = []
-    committedRunId = undefined
-    run = undefined
-    showContext(selection)
-    get('studio-chat-welcome').hidden = false
-    result.replaceChildren()
-    sessionStorage.removeItem('studio-run-id')
-    requestCheck = undefined
-    unknownRequest.replaceChildren()
-    get('studio-storage-result').textContent = ''
-    skillHistoryResult.textContent = ''
-    resetCrawlContext()
-    scheduleList.replaceChildren()
-    schedulePreview = undefined
-    get('studio-diagnostics-scope').textContent = ''
-    get('studio-diagnostics-runs').replaceChildren()
-    await refreshSchedules()
-    await refreshDatasets()
-    showModelScope()
-    status.textContent = '页面已绑定'
-    status.dataset.state = 'READY'
-    panel.dataset.state = 'READY'
-    get('studio-activity-note').textContent = ''
-  }))
+  })
   start.addEventListener('click', () => request(async () => {
     if (!selection) return
     if (run && finalStatuses.has(run.status)) {
