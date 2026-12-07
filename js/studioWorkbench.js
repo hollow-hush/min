@@ -457,7 +457,6 @@ module.exports = function setupStudioWorkbench () {
         (snapshot.status === 'CANCELLED' ? '这次运行已取消，可以修改目标后重新开始。' : '运行没有完成，请检查页面或模型设置后重试。')
       if (snapshot.reason === 'MODEL_BUDGET_EXCEEDED' && snapshot.maxTurns) {
         detail.textContent = '已达到本次任务的模型轮次上限（' + snapshot.maxTurns + ' 轮）。' +
-          (snapshot.fullAccess ? '完全模式只跳过操作确认，不会解除模型轮次上限。' : '') +
           '请在设置 → 运行与网络把“单次任务模型轮次上限”设为 -1 后重试。'
       }
       error.append(title, detail)

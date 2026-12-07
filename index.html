@@ -230,7 +230,7 @@
               <div class="studio-chat-composer-toolbar">
                 <div class="studio-chat-selects">
                   <label class="studio-chat-select" for="studio-agent-model"><span>模型</span><select id="studio-agent-model"><option value="">本地观察</option></select></label>
-                  <label class="studio-full-access" for="studio-agent-full-access" title="自动放行所有工具动作，不再逐次确认；仍受绑定站点和工具范围限制，不改变模型轮次上限">
+                  <label class="studio-full-access" for="studio-agent-full-access" title="当前 Agent 可直接执行操作，并在绑定标签页跨站导航">
                     <input id="studio-agent-full-access" type="checkbox" />
                     <span class="studio-full-access-track" aria-hidden="true"><span></span></span>
                     <span>完全模式</span>
@@ -304,8 +304,8 @@
                 <label for="studio-model-turn-limit">单次任务模型轮次上限</label>
                 <input id="studio-model-turn-limit" type="number" min="-1" max="1000" step="1" value="12" inputmode="numeric" />
                 <p class="studio-note">Agent 每次发送目标后最多请求模型 12 轮，可填 1–1000；填 -1 表示不限制。达到上限会停止并提示。</p>
-                <label class="studio-check studio-danger-check"><input id="studio-settings-full-access" type="checkbox" /><span>完全模式：浏览器点击、填写和请求发送都不再逐次确认</span></label>
-                <p class="studio-note">只跳过当前 Agent 运行的操作确认，不会扩大绑定站点或工具范围，也不会解除“单次任务模型轮次上限”；需要不限轮次请把上限设为 -1。调度等无人值守运行仍会暂停。</p>
+                <label class="studio-check studio-danger-check"><input id="studio-settings-full-access" type="checkbox" /><span>完全模式：操作直接执行，允许在绑定标签页跨站导航</span></label>
+                <p class="studio-note">Agent 可点击链接、提交表单或直接导航至其他 HTTP(S) 站点，并在新页面继续任务。此设置对当前手动发起的 Agent 运行生效。</p>
                 <label class="studio-check"><input id="studio-agent-record-network" type="checkbox" /><span>记录本次运行的网络证据</span></label>
                 <details id="studio-network" class="studio-disclosure" hidden>
                   <summary>网络请求</summary>
