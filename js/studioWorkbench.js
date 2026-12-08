@@ -1220,6 +1220,17 @@ module.exports = function setupStudioWorkbench () {
     try {
       const result = await invoke('analyze-demo', { id: demo.id, modelId: modelSelect.value, authorized: true })
       demoAnalysis.replaceChildren(renderMarkdown(result.text))
+      if (result.report) {
+        const details = document.createElement('details')
+        details.className = 'studio-disclosure'
+        const label = document.createElement('summary')
+        label.textContent = '请求依赖草稿（待验证）'
+        const graph = document.createElement('pre')
+        graph.className = 'studio-code'
+        graph.textContent = JSON.stringify(result.report, null, 2)
+        details.append(label, graph)
+        demoAnalysis.append(details)
+      }
       setSettingsStatus('录制分析完成。', 'success')
     } catch (error) {
       const failed = document.createElement('p')
