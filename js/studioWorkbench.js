@@ -153,6 +153,7 @@ module.exports = function setupStudioWorkbench () {
   const finalStatuses = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN'])
   let requestPending = false
   let demo
+  let demoChat = false
   let skillDraft
   let skillTrial
   const publishedSkills = new Map()
@@ -303,7 +304,11 @@ module.exports = function setupStudioWorkbench () {
   function updateButtons () {
     updateSkillButtons()
     updateCrawlButtons()
-    get('studio-start-label').textContent = modelSelect.value ? '开始任务' : '开始观察'
+    get('studio-start-label').textContent = demoChat ? '追问录制' : modelSelect.value ? '开始任务' : '开始观察'
+    goal.placeholder = demoChat ? '继续询问这次录制…' : '告诉 Agent 要观察或执行什么…'
+    get('studio-agent-consent').hidden = !modelSelect.value || demoChat
+    fullAccessInput.closest('label').hidden = demoChat
+    get('studio-full-access-note').hidden = demoChat || !fullAccessEnabled()
     if (run?.status) toggle.dataset.state = run.status
     else delete toggle.dataset.state
     get('studio-schedule-preview').disabled = requestPending
@@ -320,7 +325,8 @@ module.exports = function setupStudioWorkbench () {
     }
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
     const activeRun = run && !finalStatuses.has(run.status)
-    start.disabled = requestPending || Boolean(demo?.active) || Boolean(activeRun) || !selection || !goal.value.trim() || (Boolean(modelSelect.value) && !share.checked)
+    start.disabled = requestPending || Boolean(demo?.active) || Boolean(activeRun) || !goal.value.trim() ||
+      (demoChat ? !demoAnalysisShare.checked || !modelSelect.value : !selection || (Boolean(modelSelect.value) && !share.checked))
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
         (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
@@ -346,18 +352,22 @@ module.exports = function setupStudioWorkbench () {
   function historyForRequest () {
     const history = []
     let total = 0
-    for (let index = conversation.length - 1; index >= 0; index--) {
-      const turn = conversation[index]
-      const text = turn.text.slice(0, 4000)
-      if (history.length && total + text.length > 24000) break
-      history.unshift({ role: turn.role, text })
-      total += text.length
-      if (history.length === 24) break
+    const turns = conversation.filter(turn => !turn.recording)
+    for (let index = turns.length - 1; index > 0 && history.length < 24; index--) {
+      const user = turns[index - 1]
+      const assistant = turns[index]
+      if (user.role !== 'user' || assistant.role !== 'assistant') continue
+      const question = user.text.slice(0, 4000)
+      const answer = assistant.text.slice(0, 4000)
+      if (total + question.length + answer.length > 24000) break
+      history.unshift({ role: 'user', text: question }, { role: 'assistant', text: answer })
+      total += question.length + answer.length
+      index--
     }
     return history
   }
 
-  function appendChatMessage (role, text, model) {
+  function appendChatMessage (role, text, model, recording = false) {
     const message = document.createElement('div')
     message.className = 'studio-message studio-message-' + (role === 'assistant' ? 'agent' : 'user')
     if (role === 'assistant') {
@@ -377,7 +387,7 @@ module.exports = function setupStudioWorkbench () {
     if (role === 'assistant') {
       const state = document.createElement('span')
       state.className = 'studio-message-state'
-      state.textContent = '历史'
+      state.textContent = recording ? '录制' : '历史'
       label.append(state)
     }
     const bubble = document.createElement('div')
@@ -393,6 +403,23 @@ module.exports = function setupStudioWorkbench () {
       message.append(label, bubble)
     }
     result.append(message)
+    return bubble
+  }
+
+  function appendRecordingMessage (role, text, detail) {
+    if (run && finalStatuses.has(run.status)) {
+      commitFinishedRun()
+      run = undefined
+      sessionStorage.removeItem('studio-run-id')
+    }
+    conversation.push({ role, text, detail, recording: true })
+    if (conversation.length > 24) conversation.shift()
+    get('studio-chat-welcome').hidden = true
+    const bubble = appendChatMessage(role, text, true, true)
+    if (detail) bubble.append(detail)
+    const thread = get('studio-chat-thread')
+    thread.scrollTop = thread.scrollHeight
+    return bubble
   }
 
   function render (snapshot) {
@@ -424,7 +451,10 @@ module.exports = function setupStudioWorkbench () {
     get('studio-chat-welcome').hidden = true
     result.replaceChildren()
     const thread = get('studio-chat-thread')
-    for (const turn of conversation) appendChatMessage(turn.role, turn.text, snapshot.model)
+    for (const turn of conversation) {
+      const bubble = appendChatMessage(turn.role, turn.text, turn.recording || snapshot.model, turn.recording)
+      if (turn.detail) bubble.append(turn.detail)
+    }
     if (snapshot.goal) appendChatMessage('user', snapshot.goal, false)
 
     const agent = document.createElement('div')
@@ -721,11 +751,20 @@ module.exports = function setupStudioWorkbench () {
     return response
   }
 
+  function recordingModelScope () {
+    const model = modelSettings.get(modelSelect.value)
+    return model && JSON.stringify([model.id, model.endpoint, model.protocol, model.model])
+  }
+
   function showModelScope () {
     const model = modelSettings.get(modelSelect.value)
     share.checked = false
     get('studio-demo-share').checked = false
-    get('studio-demo-analysis-share').checked = false
+    if (demo?.authorizedModel !== recordingModelScope()) {
+      get('studio-demo-analysis-share').checked = false
+      demoChat = false
+      if (demo) demo.authorizedModel = undefined
+    }
     get('studio-skill-share-run').checked = false
     get('studio-skill-model-consent').checked = false
     get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
@@ -951,14 +990,10 @@ module.exports = function setupStudioWorkbench () {
   }))
   const demoStart = get('studio-demo-start')
   const demoStop = get('studio-demo-stop')
-  const demoEvidence = get('studio-demo-evidence')
-  const demoFlowDetails = get('studio-demo-flow-details')
-  const demoFlowCurl = get('studio-demo-flow-curl')
-  const demoFlowParameters = get('studio-demo-flow-parameters')
   const demoShare = get('studio-demo-share')
   const demoAnalysisShare = get('studio-demo-analysis-share')
   const demoAnalyze = get('studio-demo-analyze')
-  const demoAnalysis = get('studio-demo-analysis')
+  const demoChatExit = get('studio-demo-chat-exit')
   const skillText = get('studio-skill-json')
   const skillDraftButton = get('studio-skill-draft')
   const skillShareRun = get('studio-skill-share-run')
@@ -1091,11 +1126,17 @@ module.exports = function setupStudioWorkbench () {
     render(snapshot)
   }
   function updateSkillButtons () {
-    demoStart.disabled = requestPending || !selection || Boolean(demo?.active)
+    const activeRun = run && !finalStatuses.has(run.status)
+    demoStart.hidden = Boolean(demo?.active)
+    demoStop.hidden = !demo?.active
+    demoAnalyze.hidden = !demo || demo.active || demoChat
+    demoChatExit.hidden = !demoChat
+    demoStart.disabled = requestPending || !selection || Boolean(demo?.active) || Boolean(activeRun)
     demoStop.disabled = requestPending || !demo?.active
     demoShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
     demoAnalysisShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
-    demoAnalyze.disabled = requestPending || !demo || demo.active || !modelSelect.value || !demoAnalysisShare.checked
+    demoAnalyze.disabled = requestPending || !demo || demo.active || Boolean(activeRun) || !modelSelect.value || !demoAnalysisShare.checked
+    demoAnalyze.title = !demoAnalysisShare.checked ? '请在录制设置中授权所选模型' : ''
     skillDraftButton.disabled = demoShare.disabled || !demoShare.checked
     skillShareRun.disabled = requestPending || !selection || run?.status !== 'SUCCEEDED' || !modelSelect.value
     skillFromRun.disabled = skillShareRun.disabled || !skillShareRun.checked
@@ -1124,19 +1165,36 @@ module.exports = function setupStudioWorkbench () {
     if (!graphRoot.hidden) graph.show(saved.document)
     skillResult.textContent = '草稿已保存，步骤尚未验证。'
   }
-  function showDemoFlow (flow) {
-    if (!flow) {
-      demoFlowDetails.hidden = true
-      demoFlowCurl.textContent = ''
-      demoFlowParameters.replaceChildren()
-      return
-    }
+  function recordingCard (evidence) {
+    const card = document.createElement('div')
+    const details = document.createElement('details')
+    details.className = 'studio-disclosure'
+    const label = document.createElement('summary')
+    label.textContent = '录制证据'
+    const metadata = document.createElement('pre')
+    metadata.className = 'studio-code'
+    get('studio-demo-evidence')?.removeAttribute('id')
+    metadata.id = 'studio-demo-evidence'
+    metadata.textContent = JSON.stringify(evidence, null, 2)
+    details.append(label, metadata)
+    card.append(details)
+    const flow = evidence.flow
+    if (!flow) return card
+    const demoFlowDetails = document.createElement('details')
+    demoFlowDetails.className = 'studio-disclosure'
+    get('studio-demo-flow-details')?.removeAttribute('id')
+    demoFlowDetails.id = 'studio-demo-flow-details'
+    const flowLabel = document.createElement('summary')
+    flowLabel.textContent = '请求流与 curl · ' + flow.steps.length + ' 步'
+    const demoFlowCurl = document.createElement('pre')
+    demoFlowCurl.className = 'studio-code'
+    get('studio-demo-flow-curl')?.removeAttribute('id')
+    demoFlowCurl.id = 'studio-demo-flow-curl'
+    demoFlowCurl.textContent = flow.curl || ''
+    const demoFlowParameters = document.createElement('div')
+    demoFlowParameters.className = 'studio-flow-parameters'
     const source = { query: '查询参数', header: '请求头', body: '请求体' }
     const kind = { static: '静态', dynamic: '动态', session: '会话', secret: '敏感' }
-    demoFlowDetails.hidden = false
-    demoFlowDetails.querySelector('summary').textContent = '请求流与 curl · ' + flow.steps.length + ' 步'
-    demoFlowCurl.textContent = flow.curl || ''
-    demoFlowParameters.replaceChildren()
     for (const parameter of flow.parameters) {
       const row = document.createElement('p')
       row.className = 'studio-flow-param'
@@ -1150,23 +1208,32 @@ module.exports = function setupStudioWorkbench () {
       empty.textContent = '没有识别到需要外部提供的参数。'
       demoFlowParameters.append(empty)
     }
+    demoFlowDetails.append(flowLabel, demoFlowCurl, demoFlowParameters)
+    card.append(demoFlowDetails)
+    return card
   }
+  get('studio-demo-settings').addEventListener('click', () => {
+    showSettings(true, false)
+    const group = get('studio-settings-skill')
+    group.open = true
+    group.querySelector('summary').focus()
+  })
   demoStart.addEventListener('click', () => request(async () => {
     if (!selection) return
     demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true })
+    demoChat = false
     demoShare.checked = false
     demoAnalysisShare.checked = false
-    demoAnalysis.hidden = true
-    demoAnalysis.replaceChildren()
-    demoEvidence.textContent = '正在录制演示：' + demo.origin
-    showDemoFlow(undefined)
+    appendRecordingMessage('assistant', '正在录制 ' + demo.origin + '。操作完成后点击「停止录制」。')
+    status.textContent = '正在录制'
   }))
   demoStop.addEventListener('click', () => request(async () => {
     if (!demo?.active) return
     const evidence = await invoke('stop-demo', { id: demo.id })
     demo = { id: demo.id, active: false }
-    demoEvidence.textContent = JSON.stringify(evidence, null, 2)
-    showDemoFlow(evidence.flow)
+    appendRecordingMessage('assistant', '录制已停止。已捕获 ' + evidence.evidence.requestCount + ' 条请求、' +
+      evidence.evidence.actionCount + ' 个操作。', recordingCard(evidence))
+    status.textContent = '录制已停止'
   }))
   skillDraftButton.addEventListener('click', () => request(async () => {
     if (!demo || demo.active || !modelSelect.value || !demoShare.checked) return
@@ -1207,18 +1274,32 @@ module.exports = function setupStudioWorkbench () {
     graphButton.textContent = '关闭图编辑器'
   }))
   demoShare.addEventListener('change', updateSkillButtons)
-  demoAnalysisShare.addEventListener('change', updateSkillButtons)
-  demoAnalyze.addEventListener('click', () => request(async () => {
+  demoAnalysisShare.addEventListener('change', () => {
+    if (demo) demo.authorizedModel = demoAnalysisShare.checked ? recordingModelScope() : undefined
+    updateButtons()
+  })
+  demoChatExit.addEventListener('click', () => {
+    demoChat = false
+    updateButtons()
+    goal.focus()
+  })
+  async function askRecording (followUp) {
     if (!demo || demo.active || !modelSelect.value || !demoAnalysisShare.checked) return
-    demoAnalysisShare.checked = false
-    demoAnalysis.hidden = false
-    demoAnalysis.replaceChildren()
-    const pending = document.createElement('p')
-    pending.className = 'studio-note'
-    pending.textContent = 'Agent 正在分析这次录制…'
-    demoAnalysis.append(pending)
+    const question = goal.value.trim()
+    if (followUp && !question) return
+    appendRecordingMessage('user', question || '分析这次录制')
+    const pending = appendChatMessage('assistant', '正在读取录制证据…', true, true).closest('.studio-message')
+    status.textContent = '正在分析录制'
     try {
-      const result = await invoke('analyze-demo', { id: demo.id, modelId: modelSelect.value, authorized: true })
+      const result = await invoke('analyze-demo', { id: demo.id, modelId: modelSelect.value, authorized: true,
+        ...(question && { question }), ...(followUp && { followUp }) })
+      demoChat = demo.authorizedModel === recordingModelScope() && demoAnalysisShare.checked
+      if (goal.value.trim() === question) goal.value = ''
+      updateGoalCount()
+      const demoAnalysis = document.createElement('div')
+      get('studio-demo-analysis')?.removeAttribute('id')
+      demoAnalysis.id = 'studio-demo-analysis'
+      demoAnalysis.className = 'studio-demo-analysis'
       const analysis = result.analysis
       const summary = document.createElement('p')
       summary.className = 'studio-note'
@@ -1229,7 +1310,7 @@ module.exports = function setupStudioWorkbench () {
       }[analysis.gap]
       summary.textContent = (gap ? '分析未完成。' + gap + ' ' : '') +
         '模型 ' + analysis.rounds + ' 轮，工具 ' + analysis.toolCalls + ' 次，已读取 ' + analysis.requestReads + ' 条请求的详情。'
-      demoAnalysis.replaceChildren(summary, renderMarkdown(result.text))
+      demoAnalysis.append(summary)
       if (result.report) {
         const details = document.createElement('details')
         details.className = 'studio-disclosure'
@@ -1241,16 +1322,17 @@ module.exports = function setupStudioWorkbench () {
         details.append(label, graph)
         demoAnalysis.append(details)
       }
-      setSettingsStatus(analysis.state === 'complete' ? '录制分析完成。' : '录制分析未完成。' + (gap || ''),
-        analysis.state === 'complete' ? 'success' : undefined)
+      appendRecordingMessage('assistant', result.text, demoAnalysis)
+      status.textContent = analysis.state === 'complete' ? '录制分析完成' : '录制分析未完成'
+      if (!panel.hidden && settings.hidden) goal.focus()
     } catch (error) {
-      const failed = document.createElement('p')
-      failed.className = 'studio-note'
-      failed.textContent = '分析没有完成：' + (errors[error.message] || error.message)
-      demoAnalysis.replaceChildren(failed)
+      appendRecordingMessage('assistant', '分析没有完成。' + (errors[error.message] || error.message))
       throw error
+    } finally {
+      pending.remove()
     }
-  }))
+  }
+  demoAnalyze.addEventListener('click', () => request(() => askRecording(false)))
   skillSave.addEventListener('click', () => request(async () => {
     let document
     try { document = JSON.parse(skillText.value) } catch { /* YAML is parsed and validated in the main process. */ }
@@ -1498,6 +1580,7 @@ module.exports = function setupStudioWorkbench () {
         tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
       })
       conversation = []
+      demoChat = false
       committedRunId = undefined
       run = undefined
       showContext(selection)
@@ -1523,6 +1606,7 @@ module.exports = function setupStudioWorkbench () {
     })
   })
   start.addEventListener('click', () => request(async () => {
+    if (demoChat) return askRecording(true)
     if (!selection) return
     if (run && finalStatuses.has(run.status)) {
       commitFinishedRun()
