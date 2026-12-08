@@ -250,9 +250,8 @@
                 <button id="studio-demo-stop" type="button" class="studio-button studio-button-secondary studio-button-small" hidden disabled>停止录制</button>
                 <button id="studio-demo-analyze" type="button" class="studio-button studio-button-secondary studio-button-small" hidden disabled>分析录制</button>
                 <button id="studio-demo-chat-exit" type="button" class="studio-button studio-button-secondary studio-button-small" hidden>返回普通对话</button>
-                <button id="studio-demo-settings" type="button" class="studio-text-button">录制设置</button>
+                <button id="studio-demo-settings" type="button" class="studio-text-button">Skill 工作台</button>
               </div>
-              <label id="studio-agent-consent" class="studio-consent" hidden><input id="studio-agent-share" type="checkbox" /><span id="studio-agent-model-scope"></span></label>
               <div class="studio-status-line">
                 <span class="studio-status-dot" aria-hidden="true"></span>
                 <span id="studio-agent-status" role="status" data-state="READY">就绪</span>
@@ -370,10 +369,6 @@
                 <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
               </summary>
               <div class="studio-tool-body studio-form-stack">
-                <span class="studio-settings-subhead">演示录制</span>
-                <label class="studio-check"><input type="checkbox" id="studio-demo-share" disabled /><span>发送录制的动作名称、站点、请求方法和状态到所选模型</span></label>
-                <small id="studio-demo-model-endpoint" class="studio-note"></small>
-                <label class="studio-check"><input type="checkbox" id="studio-demo-analysis-share" disabled /><span>允许所选模型在本次录制及追问中读取脱敏证据和分析历史</span></label>
                 <span class="studio-settings-subhead">草稿与发布</span>
                 <button id="studio-skill-draft" class="studio-button studio-button-secondary" disabled>生成 Skill 草稿</button>
                 <label class="studio-check"><input type="checkbox" id="studio-skill-share-run" disabled /><span>发送已完成运行的动作名称、状态和输出字段名到所选模型</span></label>

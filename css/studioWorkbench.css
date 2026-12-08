@@ -671,19 +671,6 @@
 .studio-agent-panel .studio-text-button .i {
   font-size: 12px;
 }
-.studio-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin-top: 9px;
-  padding: 8px 9px;
-  color: var(--studio-ink-soft);
-  font-size: 10.5px;
-  line-height: 1.45;
-  background: var(--studio-accent-soft);
-  border: 1px dashed var(--studio-accent-line);
-  border-radius: 8px;
-}
 .studio-status-line {
   display: flex;
   align-items: flex-start;
@@ -2482,11 +2469,6 @@ p.studio-note {
   display: none;
 }
 
-.studio-chat-composer .studio-consent {
-  margin-top: 1px;
-  padding: 6px 8px;
-  font-size: 10px;
-}
 .studio-chat-composer .studio-status-line {
   margin-top: 2px;
   font-size: 9px;

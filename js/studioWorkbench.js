@@ -12,7 +12,6 @@ module.exports = function setupStudioWorkbench () {
   const start = get('studio-agent-start')
   const bind = get('studio-bind-context')
   const modelSelect = get('studio-agent-model')
-  const share = get('studio-agent-share')
   const fullAccessInput = get('studio-agent-full-access')
   const fullAccessSetting = get('studio-settings-full-access')
   const turnLimitInput = get('studio-model-turn-limit')
@@ -25,6 +24,8 @@ module.exports = function setupStudioWorkbench () {
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
+  let preferredModel
+  try { preferredModel = localStorage.getItem('studio-preferred-model') ?? undefined } catch { /* Preferences are optional. */ }
   const requestDrafts = new Map()
   const requestChoice = get('studio-request-choice')
   const requestAgent = get('studio-request-agent')
@@ -306,7 +307,6 @@ module.exports = function setupStudioWorkbench () {
     updateCrawlButtons()
     get('studio-start-label').textContent = demoChat ? '追问录制' : modelSelect.value ? '开始任务' : '开始观察'
     goal.placeholder = demoChat ? '继续询问这次录制…' : '告诉 Agent 要观察或执行什么…'
-    get('studio-agent-consent').hidden = !modelSelect.value || demoChat
     fullAccessInput.closest('label').hidden = demoChat
     get('studio-full-access-note').hidden = demoChat || !fullAccessEnabled()
     if (run?.status) toggle.dataset.state = run.status
@@ -326,7 +326,7 @@ module.exports = function setupStudioWorkbench () {
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
     const activeRun = run && !finalStatuses.has(run.status)
     start.disabled = requestPending || Boolean(demo?.active) || Boolean(activeRun) || !goal.value.trim() ||
-      (demoChat ? !demoAnalysisShare.checked || !modelSelect.value : !selection || (Boolean(modelSelect.value) && !share.checked))
+      (demoChat ? !modelSelect.value : !selection)
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
         (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
@@ -758,27 +758,21 @@ module.exports = function setupStudioWorkbench () {
 
   function showModelScope () {
     const model = modelSettings.get(modelSelect.value)
-    share.checked = false
-    get('studio-demo-share').checked = false
-    if (demo?.authorizedModel !== recordingModelScope()) {
-      get('studio-demo-analysis-share').checked = false
-      demoChat = false
-      if (demo) demo.authorizedModel = undefined
-    }
+    if (demo?.analysisModel !== recordingModelScope()) demoChat = false
     get('studio-skill-share-run').checked = false
     get('studio-skill-model-consent').checked = false
-    get('studio-demo-model-endpoint').textContent = model?.endpoint || ''
-    get('studio-agent-consent').hidden = !model
-    const fields = '目标、对话历史、页面信息、子 Agent 摘要、工具结果和提取字段'
-    get('studio-agent-model-scope').textContent = model
-      ? '发送' + fields + (selection ? '（来自 ' + selection.origin + '）' : '') + '到 ' + model.endpoint
-      : ''
+    modelSelect.title = model ? model.endpoint : ''
     updateButtons()
+  }
+
+  function rememberModel (id) {
+    preferredModel = id
+    try { localStorage.setItem('studio-preferred-model', id) } catch { /* Preferences are optional. */ }
   }
 
   async function refreshModels (selectedId) {
     const models = await invoke('list-models', {})
-    const previous = selectedId || modelSelect.value
+    const previous = selectedId ?? preferredModel
     modelSettings.clear()
     modelSelect.replaceChildren(new Option('本地观察', ''))
     for (const model of models) {
@@ -787,7 +781,9 @@ module.exports = function setupStudioWorkbench () {
       option.disabled = !model.hasKey
       modelSelect.append(option)
     }
-    modelSelect.value = modelSettings.has(previous) ? previous : ''
+    modelSelect.value = previous === '' || modelSettings.get(previous)?.hasKey
+      ? previous : models.findLast(model => model.hasKey)?.id ?? ''
+    if (modelSelect.value) rememberModel(modelSelect.value)
     const list = get('studio-model-list')
     list.replaceChildren()
     if (!models.length) {
@@ -915,8 +911,10 @@ module.exports = function setupStudioWorkbench () {
   }
   protocolSelect.addEventListener('change', updateEndpointPlaceholder)
   updateEndpointPlaceholder()
-  modelSelect.addEventListener('change', showModelScope)
-  share.addEventListener('change', updateButtons)
+  modelSelect.addEventListener('change', () => {
+    rememberModel(modelSelect.value)
+    showModelScope()
+  })
   requestChoice.addEventListener('change', showDraft)
   for (const key of ['title', 'url', 'method', 'headers', 'body', 'variables']) {
     get('studio-request-' + key).addEventListener('input', () => {
@@ -990,8 +988,6 @@ module.exports = function setupStudioWorkbench () {
   }))
   const demoStart = get('studio-demo-start')
   const demoStop = get('studio-demo-stop')
-  const demoShare = get('studio-demo-share')
-  const demoAnalysisShare = get('studio-demo-analysis-share')
   const demoAnalyze = get('studio-demo-analyze')
   const demoChatExit = get('studio-demo-chat-exit')
   const skillText = get('studio-skill-json')
@@ -1133,11 +1129,9 @@ module.exports = function setupStudioWorkbench () {
     demoChatExit.hidden = !demoChat
     demoStart.disabled = requestPending || !selection || Boolean(demo?.active) || Boolean(activeRun)
     demoStop.disabled = requestPending || !demo?.active
-    demoShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
-    demoAnalysisShare.disabled = requestPending || !demo || demo.active || !modelSelect.value
-    demoAnalyze.disabled = requestPending || !demo || demo.active || Boolean(activeRun) || !modelSelect.value || !demoAnalysisShare.checked
-    demoAnalyze.title = !demoAnalysisShare.checked ? '请在录制设置中授权所选模型' : ''
-    skillDraftButton.disabled = demoShare.disabled || !demoShare.checked
+    demoAnalyze.disabled = requestPending || !demo || demo.active || Boolean(activeRun) || !modelSelect.value
+    demoAnalyze.title = modelSelect.value ? '使用所选模型分析脱敏录制' : '请先配置可用模型'
+    skillDraftButton.disabled = requestPending || !demo || demo.active || !modelSelect.value
     skillShareRun.disabled = requestPending || !selection || run?.status !== 'SUCCEEDED' || !modelSelect.value
     skillFromRun.disabled = skillShareRun.disabled || !skillShareRun.checked
     skillSave.disabled = requestPending || !skillText.value.trim()
@@ -1222,8 +1216,6 @@ module.exports = function setupStudioWorkbench () {
     if (!selection) return
     demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true })
     demoChat = false
-    demoShare.checked = false
-    demoAnalysisShare.checked = false
     appendRecordingMessage('assistant', '正在录制 ' + demo.origin + '。操作完成后点击「停止录制」。')
     status.textContent = '正在录制'
   }))
@@ -1236,8 +1228,7 @@ module.exports = function setupStudioWorkbench () {
     status.textContent = '录制已停止'
   }))
   skillDraftButton.addEventListener('click', () => request(async () => {
-    if (!demo || demo.active || !modelSelect.value || !demoShare.checked) return
-    demoShare.checked = false
+    if (!demo || demo.active || !modelSelect.value) return
     showSkillDraft(await invoke('draft-skill', { id: demo.id, modelId: modelSelect.value, authorized: true }))
     if (skillDraft) await refreshSkillDrafts(skillDraft.id)
   }))
@@ -1273,27 +1264,24 @@ module.exports = function setupStudioWorkbench () {
     graphButton.setAttribute('aria-expanded', 'true')
     graphButton.textContent = '关闭图编辑器'
   }))
-  demoShare.addEventListener('change', updateSkillButtons)
-  demoAnalysisShare.addEventListener('change', () => {
-    if (demo) demo.authorizedModel = demoAnalysisShare.checked ? recordingModelScope() : undefined
-    updateButtons()
-  })
   demoChatExit.addEventListener('click', () => {
     demoChat = false
     updateButtons()
     goal.focus()
   })
   async function askRecording (followUp) {
-    if (!demo || demo.active || !modelSelect.value || !demoAnalysisShare.checked) return
+    if (!demo || demo.active || !modelSelect.value) return
     const question = goal.value.trim()
     if (followUp && !question) return
     appendRecordingMessage('user', question || '分析这次录制')
     const pending = appendChatMessage('assistant', '正在读取录制证据…', true, true).closest('.studio-message')
     status.textContent = '正在分析录制'
+    const modelScope = recordingModelScope()
     try {
       const result = await invoke('analyze-demo', { id: demo.id, modelId: modelSelect.value, authorized: true,
         ...(question && { question }), ...(followUp && { followUp }) })
-      demoChat = demo.authorizedModel === recordingModelScope() && demoAnalysisShare.checked
+      demo.analysisModel = modelScope
+      demoChat = Boolean(modelScope) && modelScope === recordingModelScope()
       if (goal.value.trim() === question) goal.value = ''
       updateGoalCount()
       const demoAnalysis = document.createElement('div')
@@ -1620,7 +1608,7 @@ module.exports = function setupStudioWorkbench () {
       contextRef: selection.contextRef, goal: goal.value, mode: modelSelect.value ? 'execute' : 'analyze',
       recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(), history, maxTurns,
       ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
-      ...(modelSelect.value ? { modelId: modelSelect.value, authorizeModel: share.checked } : {})
+      ...(modelSelect.value ? { modelId: modelSelect.value } : {})
     })
     goal.value = ''
     updateGoalCount()
