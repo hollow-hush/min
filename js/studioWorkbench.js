@@ -1219,7 +1219,17 @@ module.exports = function setupStudioWorkbench () {
     demoAnalysis.append(pending)
     try {
       const result = await invoke('analyze-demo', { id: demo.id, modelId: modelSelect.value, authorized: true })
-      demoAnalysis.replaceChildren(renderMarkdown(result.text))
+      const analysis = result.analysis
+      const summary = document.createElement('p')
+      summary.className = 'studio-note'
+      const gap = {
+        'no-network-evidence': '没有录到网络请求。',
+        'network-details-missing': '模型未读取请求详情。',
+        'report-missing': '没有通过校验的请求依赖草稿。'
+      }[analysis.gap]
+      summary.textContent = (gap ? '分析未完成。' + gap + ' ' : '') +
+        '模型 ' + analysis.rounds + ' 轮，工具 ' + analysis.toolCalls + ' 次，已读取 ' + analysis.requestReads + ' 条请求的详情。'
+      demoAnalysis.replaceChildren(summary, renderMarkdown(result.text))
       if (result.report) {
         const details = document.createElement('details')
         details.className = 'studio-disclosure'
@@ -1231,7 +1241,8 @@ module.exports = function setupStudioWorkbench () {
         details.append(label, graph)
         demoAnalysis.append(details)
       }
-      setSettingsStatus('录制分析完成。', 'success')
+      setSettingsStatus(analysis.state === 'complete' ? '录制分析完成。' : '录制分析未完成。' + (gap || ''),
+        analysis.state === 'complete' ? 'success' : undefined)
     } catch (error) {
       const failed = document.createElement('p')
       failed.className = 'studio-note'

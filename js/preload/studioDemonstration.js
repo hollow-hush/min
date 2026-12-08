@@ -188,7 +188,7 @@
       observer = new MutationObserver(scheduleAfter)
       observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'aria-expanded', 'aria-pressed'] })
       started = true
-      if (data.captureNavigation) send({ kind: 'ready', html: snapshot() })
+      send({ kind: 'ready', html: snapshot() })
     } catch (_) {}
   })
 
