@@ -990,6 +990,11 @@ module.exports = function setupStudioWorkbench () {
   const demoStop = get('studio-demo-stop')
   const demoAnalyze = get('studio-demo-analyze')
   const demoChatExit = get('studio-demo-chat-exit')
+  const demoIncludeStatic = get('studio-demo-include-static')
+  try { demoIncludeStatic.checked = localStorage.getItem('studio-demo-include-static') === 'true' } catch { /* Preferences are optional. */ }
+  demoIncludeStatic.addEventListener('change', () => {
+    try { localStorage.setItem('studio-demo-include-static', String(demoIncludeStatic.checked)) } catch { /* Preferences are optional. */ }
+  })
   const skillText = get('studio-skill-json')
   const skillDraftButton = get('studio-skill-draft')
   const skillShareRun = get('studio-skill-share-run')
@@ -1129,6 +1134,7 @@ module.exports = function setupStudioWorkbench () {
     demoChatExit.hidden = !demoChat
     demoStart.disabled = requestPending || !selection || Boolean(demo?.active) || Boolean(activeRun)
     demoStop.disabled = requestPending || !demo?.active
+    demoIncludeStatic.disabled = requestPending || Boolean(demo?.active)
     demoAnalyze.disabled = requestPending || !demo || demo.active || Boolean(activeRun) || !modelSelect.value
     demoAnalyze.title = modelSelect.value ? '使用所选模型分析脱敏录制' : '请先配置可用模型'
     skillDraftButton.disabled = requestPending || !demo || demo.active || !modelSelect.value
@@ -1214,7 +1220,7 @@ module.exports = function setupStudioWorkbench () {
   })
   demoStart.addEventListener('click', () => request(async () => {
     if (!selection) return
-    demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true })
+    demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true, includeStaticResources: demoIncludeStatic.checked })
     demoChat = false
     appendRecordingMessage('assistant', '正在录制 ' + demo.origin + '。操作完成后点击「停止录制」。')
     status.textContent = '正在录制'
@@ -1223,8 +1229,9 @@ module.exports = function setupStudioWorkbench () {
     if (!demo?.active) return
     const evidence = await invoke('stop-demo', { id: demo.id })
     demo = { id: demo.id, active: false }
-    appendRecordingMessage('assistant', '录制已停止。已捕获 ' + evidence.evidence.requestCount + ' 条请求、' +
-      evidence.evidence.actionCount + ' 个操作。', recordingCard(evidence))
+    const { requestCount, actionCount, excludedStaticRequests } = evidence.evidence
+    const filtered = excludedStaticRequests ? '已过滤 ' + excludedStaticRequests + ' 条静态资源请求。' : ''
+    appendRecordingMessage('assistant', '录制已停止。已捕获 ' + requestCount + ' 条请求、' + actionCount + ' 个操作。' + filtered, recordingCard(evidence))
     status.textContent = '录制已停止'
   }))
   skillDraftButton.addEventListener('click', () => request(async () => {
