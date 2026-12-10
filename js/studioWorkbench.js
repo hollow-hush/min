@@ -44,8 +44,8 @@ module.exports = function setupStudioWorkbench () {
     UNKNOWN: '结果未知'
   }
   const errors = {
-    INVALID_CONTEXT: '请选择并重新绑定一个打开的网页。',
-    DOCUMENT_CHANGED: '页面已经变化，继续时会重新检查当前页面。',
+    INVALID_CONTEXT: '请选中要操作的网页后重试。',
+    DOCUMENT_CHANGED: '页面已经变化。',
     SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
     CONTEXT_UNAVAILABLE: '页面没有可读取的正文，或当前页面不支持调试读取。请确认页面已打开且不是浏览器内部页面，再重试。',
@@ -294,7 +294,6 @@ module.exports = function setupStudioWorkbench () {
     contextLabel.append(title, site)
     get('studio-context-note').textContent = '已绑定'
     get('studio-context-note').dataset.bound = 'true'
-    get('studio-chat-welcome-copy').textContent = '页面已绑定。用一句话告诉我你想观察、提取或执行什么。'
     if (context.selection) {
       const selection = document.createElement('blockquote')
       selection.textContent = context.selection
@@ -315,7 +314,8 @@ module.exports = function setupStudioWorkbench () {
     get('studio-schedule-save').disabled = requestPending || !selection || !selectedSkill() || !schedulePreview || schedulePreview.nextAt === null
     get('studio-schedule-refresh').disabled = requestPending || !selection
     get('studio-diagnostics-load').disabled = requestPending
-    bind.disabled = requestPending
+    const activeRun = run && !finalStatuses.has(run.status)
+    bind.disabled = requestPending || Boolean(activeRun) || Boolean(demo?.active)
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
     requestAgent.disabled = !draftClean || !modelSelect.value
     get('studio-request-load-unknown').disabled = requestPending || !selection
@@ -324,9 +324,8 @@ module.exports = function setupStudioWorkbench () {
       get('studio-request-confirm-' + state).disabled = requestPending || !requestCheck || !selection || requestCheck.runId !== unknownRequest.value
     }
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
-    const activeRun = run && !finalStatuses.has(run.status)
     start.disabled = requestPending || Boolean(demo?.active) || Boolean(activeRun) || !goal.value.trim() ||
-      (demoChat ? !modelSelect.value : !selection)
+      (demoChat && !modelSelect.value)
     for (const [command, states] of Object.entries(commandStates)) {
       get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
         (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
@@ -693,7 +692,9 @@ module.exports = function setupStudioWorkbench () {
       eyebrow.textContent = '需要继续'
       head.append(icon, eyebrow)
       const detail = document.createElement('p')
-      detail.textContent = errors[snapshot.reason] || '页面或会话已经变化。点击继续会重新检查当前页面。'
+      detail.textContent = snapshot.reason === 'DOCUMENT_CHANGED'
+        ? '页面已经变化。点击继续会重新检查任务页面。'
+        : (errors[snapshot.reason] || '页面或会话已经变化。点击继续会重新检查任务页面。')
       const actions = document.createElement('div')
       actions.className = 'studio-waiting-actions'
       const button = document.createElement('button')
@@ -719,7 +720,7 @@ module.exports = function setupStudioWorkbench () {
     try {
       const snapshot = await ipc.invoke('workbench:get-run', { runId })
       if (snapshot.error || panel.hidden ||
-        (run && run.runId !== snapshot.runId && snapshot.runId !== sessionStorage.getItem('studio-run-id'))) return
+        (run?.runId !== snapshot.runId && snapshot.runId !== sessionStorage.getItem('studio-run-id'))) return
       render(snapshot)
     } catch {
       status.textContent = '无法刷新这次运行。'
@@ -1567,33 +1568,41 @@ module.exports = function setupStudioWorkbench () {
     if (!history.childNodes.length) history.textContent = '此站点与配置下没有最近任务。'
   }
   get('studio-diagnostics-load').addEventListener('click', () => request(showDiagnostics))
+  async function bindActivePage ({ reset = false } = {}) {
+    const tabId = tabs.getSelected()
+    const context = await invoke('bind-context', {
+      tabId, includeSelection: get('studio-include-selection').checked
+    })
+    const changed = selection?.tabId !== context.tabId || selection?.origin !== context.origin
+    selection = context
+    showContext(context)
+    if (!reset && !changed) return false
+    conversation = []
+    demoChat = false
+    committedRunId = undefined
+    run = undefined
+    get('studio-chat-welcome').hidden = false
+    result.replaceChildren()
+    sessionStorage.removeItem('studio-run-id')
+    requestCheck = undefined
+    unknownRequest.replaceChildren()
+    get('studio-storage-result').textContent = ''
+    skillHistoryResult.textContent = ''
+    resetCrawlContext()
+    scheduleList.replaceChildren()
+    schedulePreview = undefined
+    get('studio-diagnostics-scope').textContent = ''
+    get('studio-diagnostics-runs').replaceChildren()
+    showModelScope()
+    return true
+  }
   bind.addEventListener('click', () => {
     setContextError('')
     status.textContent = '正在绑定页面…'
     return request(async () => {
-      selection = await invoke('bind-context', {
-        tabId: tabs.getSelected(), includeSelection: get('studio-include-selection').checked
-      })
-      conversation = []
-      demoChat = false
-      committedRunId = undefined
-      run = undefined
-      showContext(selection)
-      get('studio-chat-welcome').hidden = false
-      result.replaceChildren()
-      sessionStorage.removeItem('studio-run-id')
-      requestCheck = undefined
-      unknownRequest.replaceChildren()
-      get('studio-storage-result').textContent = ''
-      skillHistoryResult.textContent = ''
-      resetCrawlContext()
-      scheduleList.replaceChildren()
-      schedulePreview = undefined
-      get('studio-diagnostics-scope').textContent = ''
-      get('studio-diagnostics-runs').replaceChildren()
+      await bindActivePage({ reset: true })
       await refreshSchedules()
       await refreshDatasets()
-      showModelScope()
       status.textContent = '页面已绑定'
       status.dataset.state = 'READY'
       panel.dataset.state = 'READY'
@@ -1602,10 +1611,11 @@ module.exports = function setupStudioWorkbench () {
   })
   start.addEventListener('click', () => request(async () => {
     if (demoChat) return askRecording(true)
-    if (!selection) return
+    const pageChanged = await bindActivePage()
     if (run && finalStatuses.has(run.status)) {
       commitFinishedRun()
       run = undefined
+      sessionStorage.removeItem('studio-run-id')
     }
     const history = historyForRequest()
     const draft = modelSelect.value && requestAgent.checked && draftClean && requestDrafts.get(requestChoice.value)
@@ -1621,6 +1631,7 @@ module.exports = function setupStudioWorkbench () {
     updateGoalCount()
     sessionStorage.setItem('studio-run-id', snapshot.runId)
     render(snapshot)
+    if (pageChanged) await Promise.allSettled([refreshSchedules(), refreshDatasets()])
   }))
   get('studio-storage-read').addEventListener('click', () => request(async () => {
     if (!selection) throw new Error('INVALID_CONTEXT')
