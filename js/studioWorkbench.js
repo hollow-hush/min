@@ -3,6 +3,7 @@ module.exports = function setupStudioWorkbench () {
   const renderMarkdown = require('studioMarkdown.js')
   const get = id => document.getElementById(id)
   const panel = get('studio-agent-panel')
+  const resizeHandle = get('studio-agent-resize')
   const toggle = get('studio-agent-toggle')
   const goal = get('studio-agent-goal')
   const status = get('studio-agent-status')
@@ -158,6 +159,13 @@ module.exports = function setupStudioWorkbench () {
   let skillDraft
   let skillTrial
   const publishedSkills = new Map()
+  const minPanelWidth = 320
+  const maxPanelWidth = () => window.innerWidth - 420
+  let preferredPanelWidth = 360
+  try {
+    const savedWidth = Number(localStorage.getItem('studio-agent-panel-width'))
+    if (Number.isSafeInteger(savedWidth) && savedWidth >= minPanelWidth) preferredPanelWidth = savedWidth
+  } catch { /* Preferences are optional. */ }
   let rightMargin = 0
   let bottomMargin = 0
 
@@ -165,7 +173,14 @@ module.exports = function setupStudioWorkbench () {
     const narrow = window.innerWidth < 920
     panel.classList.toggle('studio-agent-bottom', narrow)
     panel.style.setProperty('--studio-viewport-top', webviews.getViewBounds().y + 'px')
-    const right = !panel.hidden && !narrow ? Math.round(panel.getBoundingClientRect().width) : 0
+    const width = Math.min(preferredPanelWidth, maxPanelWidth())
+    const right = !panel.hidden && !narrow ? width : 0
+    if (!narrow) {
+      panel.style.setProperty('--studio-panel-width', width + 'px')
+      resizeHandle.setAttribute('aria-valuemin', minPanelWidth)
+      resizeHandle.setAttribute('aria-valuemax', maxPanelWidth())
+      resizeHandle.setAttribute('aria-valuenow', width)
+    }
     const bottom = !panel.hidden && narrow ? Math.round(panel.getBoundingClientRect().height) : 0
     if (right !== rightMargin || bottom !== bottomMargin) {
       webviews.adjustMargin([0, right - rightMargin, bottom - bottomMargin, 0])
@@ -173,6 +188,38 @@ module.exports = function setupStudioWorkbench () {
       bottomMargin = bottom
     }
   }
+
+  function setPanelWidth (width) {
+    if (!rightMargin) return
+    const nextWidth = Math.max(minPanelWidth, Math.min(maxPanelWidth(), Math.round(width)))
+    if (nextWidth === rightMargin) return
+    preferredPanelWidth = nextWidth
+    resizePanel()
+  }
+
+  function savePanelWidth () {
+    try { localStorage.setItem('studio-agent-panel-width', String(preferredPanelWidth)) } catch { /* Preferences are optional. */ }
+  }
+
+  let resizeOffset = 0
+  resizeHandle.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    resizeHandle.focus()
+    resizeOffset = event.clientX - panel.getBoundingClientRect().left
+    resizeHandle.setPointerCapture(event.pointerId)
+  })
+  resizeHandle.addEventListener('pointermove', event => {
+    if (resizeHandle.hasPointerCapture(event.pointerId)) setPanelWidth(window.innerWidth - event.clientX + resizeOffset)
+  })
+  resizeHandle.addEventListener('lostpointercapture', savePanelWidth)
+  resizeHandle.addEventListener('keydown', event => {
+    const widths = { ArrowLeft: rightMargin + 32, ArrowRight: rightMargin - 32, Home: minPanelWidth, End: maxPanelWidth() }
+    if (!Object.hasOwn(widths, event.key)) return
+    event.preventDefault()
+    setPanelWidth(widths[event.key])
+    savePanelWidth()
+  })
 
   function setSettingsStatus (text, tone) {
     settingsStatus.hidden = !text
