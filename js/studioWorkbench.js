@@ -1263,8 +1263,10 @@ module.exports = function setupStudioWorkbench () {
     const snapshots = [step.beforeId && '操作前', step.afterId && '操作后'].filter(Boolean)
     for (const [label, value] of [
       ['页面', step.url],
+      ['回放路由', step.route],
       ['CSS 选择器', step.selector],
       ['备用选择器', step.alternateSelector],
+      ['激活选择器', step.activationSelector],
       ['控件', [step.tag, step.inputType, step.role].filter(Boolean).join(' · ')],
       ['页面快照', snapshots.join('、')]
     ]) {

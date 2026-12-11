@@ -90,7 +90,8 @@
   }
 
   function selectorsOf (element) {
-    var candidates = attributeSelectors(element)
+    var business = attributeSelectors(element)
+    var candidates = business.slice()
     var label = element.getAttribute('aria-label')
     if (label && label.length <= 120) candidates.push(element.localName + '[aria-label="' + CSS.escape(label) + '"]')
     var stable = candidates.filter(selector => selector.length <= 640 && document.querySelectorAll(selector).length === 1)
@@ -101,7 +102,9 @@
       stable = candidates.map(selector => scope + ' ' + selector)
         .filter(selector => selector.length <= 640 && document.querySelectorAll(selector).length === 1)
     }
-    if (stable.length) return { selector: stable[0], alternateSelector: stable[1], stableSelector: true }
+    // An aria-label is a display name, not a stable business identifier. Keep the name
+    // check enabled unless the element also provides an id, data-* attribute or name.
+    if (stable.length) return { selector: stable[0], alternateSelector: stable[1], stableSelector: business.length > 0 }
     var parts = []
     for (var node = element; node && parts.length < 32; node = node.parentElement) {
       var tag = node.localName
@@ -114,6 +117,39 @@
     }
     var selector = parts.join(' > ')
     return { selector: node || selector.length > 640 || document.querySelector(selector) !== element ? '' : selector }
+  }
+
+  // Prefer a unique human-readable class over a brittle nth-of-type path for the
+  // activation container. Hashed class names are skipped.
+  function classSelectorOf (element) {
+    var classes = (element.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean)
+    for (var index = 0; index < classes.length && index < 4; index++) {
+      var name = classes[index]
+      if (!/^[a-zA-Z][\w-]{2,60}$/.test(name) || /\d{3,}/.test(name)) continue
+      var selector = element.localName + '.' + CSS.escape(name)
+      if (document.querySelectorAll(selector).length === 1) return selector
+    }
+    return ''
+  }
+
+  // Some editors create their real input only after the surrounding field is activated.
+  // Record the nearest focusable container so replay can restore that state before locating.
+  function activationSelectorOf (element, target) {
+    for (var parent = element.parentElement, depth = 0; parent && parent !== document.documentElement && depth < 8; parent = parent.parentElement, depth++) {
+      var role = (parent.getAttribute('role') || '').trim().toLowerCase()
+      if (!parent.hasAttribute('tabindex') && !parent.isContentEditable &&
+          role !== 'textbox' && role !== 'combobox' && role !== 'searchbox') continue
+      if (parent.matches('form, body, html, main')) continue
+      var bounds = parent.getBoundingClientRect()
+      if (bounds.width <= 0 || bounds.height <= 0 || bounds.width * bounds.height > innerWidth * innerHeight * 0.6) continue
+      var selector = selectorsOf(parent).selector
+      if (!selector || selector.indexOf(':nth-of-type') !== -1) {
+        var byClass = classSelectorOf(parent)
+        if (byClass) selector = byClass
+      }
+      if (selector && selector !== target.selector) return selector
+    }
+    return ''
   }
 
   function snapshot () {
@@ -164,13 +200,15 @@
   function describe (element, action) {
     var tag = element.tagName.toLowerCase()
     var role = (action === 'browser.submit' ? 'form' : roleOf(element)) || tag
+    var selectors = selectorsOf(element)
+    var activationSelector = action === 'browser.fill' && selectors.selector ? activationSelectorOf(element, selectors) : ''
     return Object.assign({
       role: role,
       name: nameOf(element) || role,
       tag: tag,
       inputType: tag === 'input' ? (element.type || 'text').toLowerCase() : undefined,
       contentEditable: element.isContentEditable || undefined
-    }, selectorsOf(element))
+    }, selectors, activationSelector ? { activationSelector: activationSelector } : {})
   }
 
   function inputValue (element) {
