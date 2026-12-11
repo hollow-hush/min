@@ -54,6 +54,16 @@ module.exports = function setupStudioWorkbench () {
     RESULT_UNKNOWN: '点击或写入已经发出，但页面在返回结果前发生了变化。请查看运行日志确认实际结果。',
     INVALID_COMMAND: '当前运行不能执行这个命令。',
     INVALID_ARGUMENTS: '请检查必填字段后重试。',
+    REPLAY_INCOMPLETE: '录制中缺少可回放的目标或输入。',
+    REPLAY_START_PAGE_MISMATCH: '请恢复录制时的业务页面后重试。',
+    INVALID_WORKFLOW_SOURCE: '请选择工作台生成的录制 JS 文件。',
+    WORKFLOW_UNAVAILABLE: '当前没有可执行的录制脚本。',
+    LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
+    ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
+    ELEMENT_AMBIGUOUS: '有多个控件符合录制时的定位条件。',
+    ELEMENT_NOT_INTERACTABLE: '目标控件被遮挡或已经移动。',
+    MISSING_WORKFLOW_INPUT: '请填写脚本所需的输入。',
+    WORKFLOW_PARAMETER_UNAVAILABLE: '接口响应缺少后续步骤需要的参数。',
     INVALID_SOURCE_SELECTOR: '提取范围需要有效的 CSS 选择器。',
     INVALID_FIELD_SELECTOR: '提取字段需要有效的 CSS 选择器。',
     INVALID_TABLE: '未定位到受支持的表格。',
@@ -1037,6 +1047,10 @@ module.exports = function setupStudioWorkbench () {
   const demoStart = get('studio-demo-start')
   const demoStop = get('studio-demo-stop')
   const demoAnalyze = get('studio-demo-analyze')
+  const demoReplay = get('studio-demo-replay')
+  const demoReplayStop = get('studio-demo-replay-stop')
+  const openWorkflow = get('studio-open-workflow')
+  let replaying = false
   const demoChatExit = get('studio-demo-chat-exit')
   const demoIncludeStatic = get('studio-demo-include-static')
   try { demoIncludeStatic.checked = localStorage.getItem('studio-demo-include-static') === 'true' } catch { /* Preferences are optional. */ }
@@ -1179,6 +1193,10 @@ module.exports = function setupStudioWorkbench () {
     demoStart.hidden = Boolean(demo?.active)
     demoStop.hidden = !demo?.active
     demoAnalyze.hidden = !demo || demo.active || demoChat
+    demoReplay.hidden = !demo?.replayAvailable || Boolean(demo?.active)
+    demoReplay.disabled = requestPending || Boolean(activeRun)
+    demoReplayStop.hidden = !replaying
+    openWorkflow.disabled = requestPending || Boolean(activeRun) || Boolean(demo?.active)
     demoChatExit.hidden = !demoChat
     demoStart.disabled = requestPending || !selection || Boolean(demo?.active) || Boolean(activeRun)
     demoStop.disabled = requestPending || !demo?.active
@@ -1276,11 +1294,86 @@ module.exports = function setupStudioWorkbench () {
   demoStop.addEventListener('click', () => request(async () => {
     if (!demo?.active) return
     const evidence = await invoke('stop-demo', { id: demo.id })
-    demo = { id: demo.id, active: false }
+    demo = { id: demo.id, active: false, replayAvailable: evidence.replayAvailable }
     const { requestCount, actionCount, excludedStaticRequests } = evidence.evidence
     const filtered = excludedStaticRequests ? '已过滤 ' + excludedStaticRequests + ' 条静态资源请求。' : ''
     appendRecordingMessage('assistant', '录制已停止。已捕获 ' + requestCount + ' 条请求、' + actionCount + ' 个操作。' + filtered, recordingCard(evidence))
     status.textContent = '录制已停止'
+  }))
+  async function playRecording (command, payload) {
+    replaying = true
+    updateButtons()
+    status.textContent = '正在回放'
+    try {
+      const outcome = await invoke(command, { ...payload, authorized: true })
+      const done = outcome.status === 'SUCCEEDED'
+      const reason = errors[outcome.code] || outcome.code || '请核对当前业务页面。'
+      const message = done ? `回放完成，已执行 ${outcome.completed} 个步骤。`
+        : `已执行 ${outcome.completed} 个步骤。${reason}`
+      appendRecordingMessage('assistant', message)
+      status.textContent = done ? '回放完成' : '回放已停止'
+    } finally {
+      replaying = false
+    }
+  }
+  demoReplay.addEventListener('click', () => request(() => playRecording('replay-demo', { id: demo.id })))
+  demoReplayStop.addEventListener('click', () => {
+    invoke('cancel-replay', {}).catch(() => {})
+  })
+  function workflowCard (id, workflow, imported = false) {
+    const container = document.createElement('div')
+    const preview = document.createElement('details')
+    const title = document.createElement('summary')
+    title.textContent = '录制脚本 JS'
+    const source = document.createElement('pre')
+    source.className = 'studio-code'
+    source.textContent = workflow.source
+    preview.append(title, source)
+    container.append(preview)
+    for (const warning of workflow.warnings) {
+      const note = document.createElement('p')
+      note.className = 'studio-note'
+      note.textContent = warning
+      container.append(note)
+    }
+    const fields = new Map()
+    for (const inputName of workflow.inputs) {
+      const label = document.createElement('label')
+      label.textContent = inputName
+      const field = document.createElement('input')
+      field.type = 'text'
+      field.autocomplete = 'off'
+      label.append(field)
+      fields.set(inputName, field)
+      container.append(label)
+    }
+    const controls = document.createElement('div')
+    controls.className = 'studio-button-row'
+    const execute = document.createElement('button')
+    execute.type = 'button'
+    execute.textContent = '运行 JS'
+    execute.disabled = workflow.blocked
+    execute.addEventListener('click', () => request(async () => {
+      const values = Object.fromEntries([...fields].filter(([, field]) => field.value || imported)
+        .map(([inputName, field]) => [inputName, field.value]))
+      await playRecording('run-recording-js', { id, values })
+    }))
+    controls.append(execute)
+    if (!imported) {
+      const save = document.createElement('button')
+      save.type = 'button'
+      save.textContent = '保存 JS'
+      save.addEventListener('click', () => request(async () => {
+        if ((await invoke('save-recording-js', { id })).saved) status.textContent = 'JS 已保存'
+      }))
+      controls.append(save)
+    }
+    container.append(controls)
+    return container
+  }
+  openWorkflow.addEventListener('click', () => request(async () => {
+    const saved = await invoke('open-recording-js', {})
+    if (saved.opened) appendRecordingMessage('assistant', '已打开录制脚本。', workflowCard(saved.id, saved.workflow, true))
   }))
   skillDraftButton.addEventListener('click', () => request(async () => {
     if (!demo || demo.active || !modelSelect.value) return
@@ -1365,6 +1458,7 @@ module.exports = function setupStudioWorkbench () {
         details.append(label, graph)
         demoAnalysis.append(details)
       }
+      if (result.workflow) demoAnalysis.append(workflowCard(demo.id, result.workflow))
       appendRecordingMessage('assistant', result.text, demoAnalysis)
       status.textContent = analysis.state === 'complete' ? '录制分析完成' : '录制分析未完成'
       if (!panel.hidden && settings.hidden) goal.focus()

@@ -13,7 +13,7 @@ const studioCommandErrors = new Set([
   'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
   'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
   'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE',
-  'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE'
+  'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE'
 ])
 let studioService
 
@@ -48,6 +48,32 @@ function studioGetService () {
         if (!window) throw new Error('PERMISSION_DENIED')
         const choice = await dialog.showSaveDialog(window.win, { title: 'Export dataset', defaultPath, filters: [{ name: format.toUpperCase(), extensions: [format] }] })
         return choice.canceled ? undefined : choice.filePath
+      },
+      saveWorkflowFile: async (owner, source) => {
+        const window = studioWindow(owner)
+        if (!window) throw new Error('PERMISSION_DENIED')
+        const result = await dialog.showSaveDialog(window.win, {
+          title: '保存录制脚本', defaultPath: 'recording.js', filters: [{ name: 'JavaScript', extensions: ['js'] }]
+        })
+        if (result.canceled || !result.filePath) return false
+        await fs.promises.writeFile(result.filePath, source, 'utf8')
+        return true
+      },
+      openWorkflowFile: async owner => {
+        const window = studioWindow(owner)
+        if (!window) throw new Error('PERMISSION_DENIED')
+        const result = await dialog.showOpenDialog(window.win, {
+          title: '打开录制脚本', properties: ['openFile'], filters: [{ name: 'JavaScript', extensions: ['js'] }]
+        })
+        const filename = result.filePaths[0]
+        if (result.canceled || !filename) return undefined
+        const source = await fs.promises.open(filename, 'r')
+        try {
+          const buffer = Buffer.alloc(1_000_001)
+          const { bytesRead } = await source.read(buffer, 0, buffer.length, 0)
+          if (bytesRead === buffer.length) throw new Error('INVALID_WORKFLOW_SOURCE')
+          return buffer.toString('utf8', 0, bytesRead)
+        } finally { await source.close() }
       },
       confirmDataCleanup: async owner => {
         const window = studioWindow(owner)
@@ -138,6 +164,11 @@ const studioHandlers = {
   'workbench:start-demo': 'startDemo',
   'workbench:stop-demo': 'stopDemo',
   'workbench:analyze-demo': 'analyzeDemo',
+  'workbench:replay-demo': 'replayDemo',
+  'workbench:run-recording-js': 'executeWorkflow',
+  'workbench:save-recording-js': 'saveWorkflow',
+  'workbench:open-recording-js': 'openWorkflow',
+  'workbench:cancel-replay': 'cancelReplay',
   'workbench:draft-skill': 'draftSkill',
   'workbench:draft-skill-from-run': 'draftSkillFromRun',
   'workbench:save-skill-draft': 'saveSkillDraft',

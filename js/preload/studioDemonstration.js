@@ -7,6 +7,9 @@
   var settleTimer
   var lastAction
   var lastSubmitClick
+  var pendingEditable
+  var editableTimer
+  var recordedValues = new WeakMap()
   var omittedTags = new Set(['script', 'style', 'template', 'noscript'])
 
   function normalizeName (value) {
@@ -18,6 +21,7 @@
   }
 
   function isSensitive (element) {
+    if (element.closest('[data-private]')) return true
     var node = element
     while (node && node !== document) {
       if (node.matches && node.matches('input, textarea, select')) {
@@ -31,10 +35,21 @@
     return false
   }
 
+  function authenticationPage () {
+    return /(?:^|\/)\b(?:login|log-in|signin|sign-in|auth|oauth|sso)(?:\/|$)/i.test(window.location.pathname) ||
+      Array.from(document.querySelectorAll('form input[type="password"]')).some(input => input.getClientRects().length > 0)
+  }
+
+  function routeOf () {
+    return window.location.pathname + window.location.search
+  }
+
   function roleOf (element) {
     var explicit = element.getAttribute('role')
     if (explicit) return explicit.toLowerCase()
     var tag = element.tagName.toLowerCase()
+    if (element.isContentEditable) return 'textbox'
+    if (tag === 'input' && /^(checkbox|radio)$/i.test(element.type)) return element.type.toLowerCase()
     if (tag === 'a' && element.hasAttribute('href')) return 'link'
     if (tag === 'button' || (tag === 'input' && /^(button|submit|reset)$/i.test(element.type))) return 'button'
     if (tag === 'input' || tag === 'textarea') return 'textbox'
@@ -43,7 +58,12 @@
   }
 
   function nameOf (element) {
-    var name = element.getAttribute('aria-label')
+    var ids = (element.getAttribute('aria-labelledby') || '').trim().split(/\s+/).filter(Boolean)
+    var name = ids.map(id => {
+      var label = document.getElementById(id)
+      return label && !label.closest('[data-private]') ? label.textContent : ''
+    }).join(' ').trim() || element.getAttribute('aria-label')
+    if (!name && element.labels) name = Array.from(element.labels).map(label => label.textContent).join(' ').trim()
     if (!name && element.id) {
       var labels = document.getElementsByTagName('label')
       for (var i = 0; i < labels.length; i++) {
@@ -58,6 +78,10 @@
   }
 
   function selectorOf (element) {
+    if (element.id && element.id.length <= 120) {
+      var byId = '#' + CSS.escape(element.id)
+      if (document.querySelectorAll(byId).length === 1) return byId
+    }
     var parts = []
     for (var node = element; node && parts.length < 32; node = node.parentElement) {
       var tag = node.localName
@@ -121,9 +145,19 @@
     if (!session || !isAuthorizedPage() || !event.isTrusted || isSensitive(element)) return
     var role = action === 'browser.submit' ? 'form' : roleOf(element)
     if (!role) return
+    var value = action === 'browser.fill'
+      ? (element.isContentEditable ? element.innerText.replace(/\r\n/g, '\n') : element.value)
+      : undefined
+    if (action === 'browser.fill') {
+      if (typeof value !== 'string' || recordedValues.get(element) === value) return
+      recordedValues.set(element, value)
+    }
     var time = Date.now()
     captureAfter()
     lastAction = { sequence: ++session.sequence }
+    var tag = element.tagName.toLowerCase()
+    var inputType = tag === 'input' ? (element.type || 'text').toLowerCase() : undefined
+    var contentEditable = element.isContentEditable || undefined
     send({
       kind: 'action',
       sequence: lastAction.sequence,
@@ -132,6 +166,12 @@
       role: role,
       name: nameOf(element) || role,
       selector: selectorOf(element),
+      tag: tag,
+      inputType: inputType,
+      contentEditable: contentEditable,
+      value: value,
+      route: routeOf(),
+      authentication: authenticationPage() || undefined,
       html: snapshot()
     })
     scheduleAfter()
@@ -139,6 +179,7 @@
 
   function onClick (event) {
     if (!session || !isAuthorizedPage() || !event.isTrusted) return
+    flushEditable()
     var element = event.target && event.target.closest
       ? event.target.closest('a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"]')
       : null
@@ -148,28 +189,52 @@
   }
 
   function onSubmit (event) {
+    flushEditable()
     if (event.target !== lastSubmitClick) sendAction(event, 'browser.submit', event.target)
     lastSubmitClick = null
   }
 
-  function onChange (event) {
-    var element = event.target
-    if (!element || element.tagName.toLowerCase() !== 'input') return
+  function eligibleInput (element) {
+    if (!element || isSensitive(element)) return false
     var type = (element.type || 'text').toLowerCase()
-    if (!/^(text|search|url|number)$/i.test(type) || isSensitive(element)) return
-    sendAction(event, 'browser.fill', element)
+    var tag = element.tagName.toLowerCase()
+    return tag === 'input' ? /^(text|search|url|number)$/i.test(type) : tag === 'textarea' || tag === 'select' || element.isContentEditable
+  }
+
+  function onChange (event) {
+    if (eligibleInput(event.target)) sendAction(event, 'browser.fill', event.target)
+  }
+
+  function flushEditable () {
+    clearTimeout(editableTimer)
+    editableTimer = null
+    var element = pendingEditable
+    pendingEditable = null
+    if (element && session && !isSensitive(element)) sendAction({ isTrusted: true }, 'browser.fill', element)
+  }
+
+  function onInput (event) {
+    var element = event.target
+    if (!event.isTrusted || !session || !isAuthorizedPage() || !eligibleInput(element)) return
+    if (pendingEditable && pendingEditable !== element) flushEditable()
+    pendingEditable = element
+    clearTimeout(editableTimer)
+    editableTimer = setTimeout(flushEditable, 450)
   }
 
   function stop () {
+    flushEditable()
     session = null
     lastAction = null
     lastSubmitClick = null
+    recordedValues = new WeakMap()
     clearTimeout(settleTimer)
     settleTimer = null
     if (started) {
       observer.disconnect()
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('change', onChange, true)
+      document.removeEventListener('input', onInput, true)
       document.removeEventListener('submit', onSubmit, true)
       started = false
     }
@@ -184,13 +249,20 @@
       session = { id: data.id, origin: origin, documentToken: data.documentToken, sequence: 0 }
       document.addEventListener('click', onClick, true)
       document.addEventListener('change', onChange, true)
+      document.addEventListener('input', onInput, true)
       document.addEventListener('submit', onSubmit, true)
       observer = new MutationObserver(scheduleAfter)
       observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'aria-expanded', 'aria-pressed'] })
       started = true
-      send({ kind: 'ready', html: snapshot() })
+      send({ kind: 'ready', html: snapshot(), route: routeOf(), authentication: authenticationPage() || undefined })
     } catch (_) {}
   })
 
   ipc.on('studio-demo:stop', stop)
+  ipc.on('studio-demo:flush', function (_event, data) {
+    if (!session || data.id !== session.id) return
+    flushEditable()
+    captureAfter()
+    send({ kind: 'flushed' })
+  })
 })()
