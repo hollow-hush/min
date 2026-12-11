@@ -1,4 +1,4 @@
-/* global ipc, MutationObserver */
+/* global ipc, CSS, MutationObserver */
 /* Passive, main-process-controlled capture for Skill demonstrations. */
 ;(function () {
   var session = null
@@ -24,11 +24,11 @@
     if (element.closest('[data-private]')) return true
     var node = element
     while (node && node !== document) {
-      if (node.matches && node.matches('input, textarea, select')) {
+      if (node.matches && node.matches('input, textarea, select, [contenteditable]')) {
         var type = (node.type || '').toLowerCase()
         var hint = [node.name, node.id, node.autocomplete, node.getAttribute('aria-label'), node.placeholder].join(' ').toLowerCase()
-        if (type === 'password' || type === 'email' || type === 'tel' || type === 'hidden' ||
-            /pass(word)?|otp|one.?time|auth|token|secret|credential|login|user(name)?|e.?mail|phone|card|cvv|ssn/.test(hint)) return true
+        if (type === 'password' || type === 'hidden' ||
+            /pass(word)?|otp|one.?time|auth|token|secret|credential|login|user(name)?|card|cc-|cvv|ssn/.test(hint)) return true
       }
       node = node.parentElement
     }
@@ -46,12 +46,13 @@
 
   function roleOf (element) {
     var explicit = element.getAttribute('role')
-    if (explicit) return explicit.toLowerCase()
+    if (explicit && explicit.trim()) return explicit.trim().toLowerCase().split(/\s+/, 1)[0]
     var tag = element.tagName.toLowerCase()
     if (element.isContentEditable) return 'textbox'
     if (tag === 'input' && /^(checkbox|radio)$/i.test(element.type)) return element.type.toLowerCase()
     if (tag === 'a' && element.hasAttribute('href')) return 'link'
     if (tag === 'button' || (tag === 'input' && /^(button|submit|reset)$/i.test(element.type))) return 'button'
+    if (tag === 'summary') return 'button'
     if (tag === 'input' || tag === 'textarea') return 'textbox'
     if (tag === 'select') return 'combobox'
     return null
@@ -73,19 +74,38 @@
         }
       }
     }
-    if (!name && /^(button|a)$/i.test(element.tagName)) name = element.innerText || element.textContent
+    if (!name && !element.isContentEditable && !element.querySelector('[data-private], [contenteditable]') &&
+        (element.matches('button, a, summary, [role], [data-action], [onclick]'))) name = element.innerText || element.textContent
     return normalizeName(name)
   }
 
-  function selectorOf (element) {
-    if (element.id && element.id.length <= 120) {
-      var byId = '#' + CSS.escape(element.id)
-      if (document.querySelectorAll(byId).length === 1) return byId
+  function attributeSelectors (element) {
+    var selectors = []
+    if (element.id && element.id.length <= 120) selectors.push('#' + CSS.escape(element.id))
+    for (var attribute of ['data-testid', 'data-test', 'data-qa', 'data-action', 'name']) {
+      var value = element.getAttribute(attribute)
+      if (value && /^[\w.:-]{1,120}$/.test(value)) selectors.push(element.localName + '[' + attribute + '="' + value + '"]')
     }
+    return selectors
+  }
+
+  function selectorsOf (element) {
+    var candidates = attributeSelectors(element)
+    var label = element.getAttribute('aria-label')
+    if (label && label.length <= 120) candidates.push(element.localName + '[aria-label="' + CSS.escape(label) + '"]')
+    var stable = candidates.filter(selector => selector.length <= 640 && document.querySelectorAll(selector).length === 1)
+    // A named field can repeat in several forms. Scope it to a unique container when available.
+    for (var parent = element.parentElement; !stable.length && candidates.length && parent; parent = parent.parentElement) {
+      var scope = attributeSelectors(parent).find(selector => document.querySelectorAll(selector).length === 1)
+      if (!scope) continue
+      stable = candidates.map(selector => scope + ' ' + selector)
+        .filter(selector => selector.length <= 640 && document.querySelectorAll(selector).length === 1)
+    }
+    if (stable.length) return { selector: stable[0], alternateSelector: stable[1], stableSelector: true }
     var parts = []
     for (var node = element; node && parts.length < 32; node = node.parentElement) {
       var tag = node.localName
-      if (!/^[a-z][a-z0-9-]*$/.test(tag)) return ''
+      if (!/^[a-z][a-z0-9-]*$/.test(tag)) return { selector: '' }
       var position = 1
       for (var sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
         if (sibling.localName === tag) position++
@@ -93,7 +113,7 @@
       parts.unshift(node === document.documentElement ? tag : tag + ':nth-of-type(' + position + ')')
     }
     var selector = parts.join(' > ')
-    return node || selector.length > 640 ? '' : selector
+    return { selector: node || selector.length > 640 || document.querySelector(selector) !== element ? '' : selector }
   }
 
   function snapshot () {
@@ -141,39 +161,44 @@
     if (lastAction && !settleTimer) settleTimer = setTimeout(captureAfter, 100)
   }
 
-  function sendAction (event, action, element) {
+  function describe (element, action) {
+    var tag = element.tagName.toLowerCase()
+    var role = (action === 'browser.submit' ? 'form' : roleOf(element)) || tag
+    return Object.assign({
+      role: role,
+      name: nameOf(element) || role,
+      tag: tag,
+      inputType: tag === 'input' ? (element.type || 'text').toLowerCase() : undefined,
+      contentEditable: element.isContentEditable || undefined
+    }, selectorsOf(element))
+  }
+
+  function inputValue (element) {
+    return element.isContentEditable ? element.innerText.replace(/\r\n/g, '\n') : element.value
+  }
+
+  function sendAction (event, action, element, edit) {
     if (!session || !isAuthorizedPage() || !event.isTrusted || isSensitive(element)) return
-    var role = action === 'browser.submit' ? 'form' : roleOf(element)
-    if (!role) return
-    var value = action === 'browser.fill'
-      ? (element.isContentEditable ? element.innerText.replace(/\r\n/g, '\n') : element.value)
-      : undefined
+    var authentication = authenticationPage()
+    var value
     if (action === 'browser.fill') {
+      value = edit ? edit.value : inputValue(element)
       if (typeof value !== 'string' || recordedValues.get(element) === value) return
       recordedValues.set(element, value)
     }
     var time = Date.now()
     captureAfter()
     lastAction = { sequence: ++session.sequence }
-    var tag = element.tagName.toLowerCase()
-    var inputType = tag === 'input' ? (element.type || 'text').toLowerCase() : undefined
-    var contentEditable = element.isContentEditable || undefined
-    send({
+    send(Object.assign({
       kind: 'action',
       sequence: lastAction.sequence,
       time: time,
       action: action,
-      role: role,
-      name: nameOf(element) || role,
-      selector: selectorOf(element),
-      tag: tag,
-      inputType: inputType,
-      contentEditable: contentEditable,
-      value: value,
+      value: authentication || (value && value.length > 10000) ? undefined : value,
       route: routeOf(),
-      authentication: authenticationPage() || undefined,
+      authentication: authentication || undefined,
       html: snapshot()
-    })
+    }, edit ? edit.target : describe(element, action)))
     scheduleAfter()
   }
 
@@ -181,7 +206,7 @@
     if (!session || !isAuthorizedPage() || !event.isTrusted) return
     flushEditable()
     var element = event.target && event.target.closest
-      ? event.target.closest('a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"]')
+      ? event.target.closest('a, button, summary, [role="button"], [role="link"], [role="option"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="treeitem"], [data-action], [onclick], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"]')
       : null
     if (!element || isSensitive(element)) return
     lastSubmitClick = element.type === 'submit' && element.form ? element.form : null
@@ -198,26 +223,29 @@
     if (!element || isSensitive(element)) return false
     var type = (element.type || 'text').toLowerCase()
     var tag = element.tagName.toLowerCase()
-    return tag === 'input' ? /^(text|search|url|number)$/i.test(type) : tag === 'textarea' || tag === 'select' || element.isContentEditable
+    return tag === 'input' ? /^(text|search|url|number|email|tel)$/i.test(type) : tag === 'textarea' || tag === 'select' || element.isContentEditable
   }
 
   function onChange (event) {
-    if (eligibleInput(event.target)) sendAction(event, 'browser.fill', event.target)
+    if (!event.isTrusted || !session || !isAuthorizedPage() || !eligibleInput(event.target)) return
+    if (pendingEditable) flushEditable()
+    sendAction(event, 'browser.fill', event.target)
   }
 
   function flushEditable () {
     clearTimeout(editableTimer)
     editableTimer = null
-    var element = pendingEditable
+    var edit = pendingEditable
     pendingEditable = null
-    if (element && session && !isSensitive(element)) sendAction({ isTrusted: true }, 'browser.fill', element)
+    if (edit) sendAction({ isTrusted: true }, 'browser.fill', edit.element, edit)
   }
 
   function onInput (event) {
     var element = event.target
     if (!event.isTrusted || !session || !isAuthorizedPage() || !eligibleInput(element)) return
-    if (pendingEditable && pendingEditable !== element) flushEditable()
-    pendingEditable = element
+    if (pendingEditable && pendingEditable.element !== element) flushEditable()
+    if (!pendingEditable) pendingEditable = { element: element, target: describe(element, 'browser.fill') }
+    pendingEditable.value = inputValue(element)
     clearTimeout(editableTimer)
     editableTimer = setTimeout(flushEditable, 450)
   }

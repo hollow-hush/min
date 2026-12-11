@@ -1302,6 +1302,90 @@ p.studio-note {
   margin-top: 0;
   border-top: 0;
 }
+.studio-recording-card {
+  min-width: 0;
+  margin-top: 10px;
+}
+.studio-recording-heading {
+  margin: 0 0 7px;
+  color: var(--studio-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.studio-recording-steps {
+  margin: 0;
+  padding-inline-start: 25px;
+  border-radius: 6px;
+  background: var(--studio-surface-sunken);
+}
+.studio-recording-steps > li {
+  padding-inline: 2px 9px;
+  min-width: 0;
+}
+.studio-recording-steps > li::marker {
+  color: var(--studio-muted);
+  font-family: var(--studio-mono);
+  font-size: 10px;
+}
+.studio-recording-step {
+  margin: 0;
+}
+.studio-recording-steps > li:first-child > .studio-recording-step {
+  border-top: 0;
+}
+.studio-recording-step > summary {
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  min-height: 32px;
+  padding-block: 5px;
+}
+.studio-recording-step > summary strong {
+  flex: 1 1 76px;
+  min-width: 0;
+  color: var(--studio-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.studio-recording-action {
+  flex: none;
+  color: var(--studio-accent-ink);
+  font-weight: 600;
+}
+.studio-recording-state {
+  color: var(--studio-muted);
+  font-size: 10px;
+}
+.studio-recording-step dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 8px;
+  margin: 2px 0 8px;
+  color: var(--studio-ink-soft);
+  font-size: 10px;
+}
+.studio-recording-step dd,
+.studio-recording-requests {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.studio-recording-step > p {
+  margin: 7px 0 3px;
+  color: var(--studio-muted);
+  font-size: 10px;
+}
+.studio-recording-requests {
+  padding: 0 0 8px 14px;
+  color: var(--studio-ink-soft);
+  font-size: 10px;
+}
+.studio-recording-value {
+  max-height: 12em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.studio-recording-value[hidden] {
+  display: none;
+}
 .studio-flow-parameters {
   display: grid;
   gap: 3px;

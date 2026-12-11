@@ -1231,12 +1231,120 @@ module.exports = function setupStudioWorkbench () {
     if (!graphRoot.hidden) graph.show(saved.document)
     skillResult.textContent = '草稿已保存，步骤尚未验证。'
   }
+  const recordingActionLabels = {
+    'browser.click': '点击',
+    'browser.fill': '填充',
+    'browser.submit': '提交',
+    'browser.navigate': '导航'
+  }
+
+  function recordingStep (id, step) {
+    const item = document.createElement('li')
+    const details = document.createElement('details')
+    details.className = 'studio-disclosure studio-recording-step'
+    const summary = document.createElement('summary')
+    const action = document.createElement('span')
+    action.className = 'studio-recording-action'
+    action.textContent = recordingActionLabels[step.action] || step.action
+    const target = document.createElement('strong')
+    target.textContent = step.action === 'browser.navigate' ? step.url : step.name || step.selector || '未识别控件'
+    summary.append(action, target)
+    const states = [step.inputState === 'local' && '值已保留', step.inputState === 'missing' && '缺少输入值',
+      step.action !== 'browser.navigate' && !step.selector && '缺少定位', step.requests.length && `${step.requests.length} 条候选请求`].filter(Boolean)
+    if (states.length) {
+      const state = document.createElement('span')
+      state.className = 'studio-recording-state'
+      state.textContent = states.join(' · ')
+      summary.append(state)
+    }
+    details.append(summary)
+
+    const metadata = document.createElement('dl')
+    const snapshots = [step.beforeId && '操作前', step.afterId && '操作后'].filter(Boolean)
+    for (const [label, value] of [
+      ['页面', step.url],
+      ['CSS 选择器', step.selector],
+      ['备用选择器', step.alternateSelector],
+      ['控件', [step.tag, step.inputType, step.role].filter(Boolean).join(' · ')],
+      ['页面快照', snapshots.join('、')]
+    ]) {
+      if (!value) continue
+      const key = document.createElement('dt')
+      key.textContent = label
+      const entry = document.createElement('dd')
+      entry.textContent = value
+      metadata.append(key, entry)
+    }
+    details.append(metadata)
+    if (step.inputState === 'local') {
+      const reveal = document.createElement('button')
+      reveal.type = 'button'
+      const value = document.createElement('pre')
+      value.className = 'studio-code studio-recording-value'
+      const hideInput = () => {
+        value.hidden = true
+        value.textContent = ''
+        reveal.textContent = '查看本地输入'
+        reveal.setAttribute('aria-expanded', 'false')
+      }
+      hideInput()
+      details.addEventListener('toggle', () => { if (!details.open) hideInput() })
+      reveal.addEventListener('click', async () => {
+        if (!value.hidden) return hideInput()
+        reveal.disabled = true
+        try {
+          const input = await invoke('read-recording-input', { id, actionId: step.id })
+          if (!details.open) return
+          value.textContent = input.value === '' ? '（空值）' : input.value
+          value.hidden = false
+          reveal.textContent = '收起输入值'
+          reveal.setAttribute('aria-expanded', 'true')
+        } catch {
+          if (details.open) reveal.textContent = '本地输入已不可用'
+        } finally {
+          reveal.disabled = false
+        }
+      })
+      details.append(reveal, value)
+    }
+    if (step.requests.length) {
+      const heading = document.createElement('p')
+      heading.textContent = '候选请求'
+      const requests = document.createElement('ul')
+      requests.className = 'studio-recording-requests'
+      for (const request of step.requests) {
+        const row = document.createElement('li')
+        row.textContent = [request.method, request.status, request.url].filter(Boolean).join(' · ')
+        requests.append(row)
+      }
+      details.append(heading, requests)
+    }
+    item.append(details)
+    return item
+  }
+
   function recordingCard (evidence) {
     const card = document.createElement('div')
+    card.className = 'studio-recording-card'
+    const heading = document.createElement('p')
+    heading.className = 'studio-recording-heading'
+    heading.textContent = '操作流程'
+    card.append(heading)
+    if (evidence.timeline.length) {
+      const steps = document.createElement('ol')
+      steps.className = 'studio-recording-steps'
+      for (const step of evidence.timeline) steps.append(recordingStep(evidence.id, step))
+      card.append(steps)
+    } else {
+      const empty = document.createElement('p')
+      empty.className = 'studio-note'
+      empty.textContent = '本次没有捕获可展示的操作步骤。'
+      card.append(empty)
+    }
     const details = document.createElement('details')
     details.className = 'studio-disclosure'
     const label = document.createElement('summary')
-    label.textContent = '录制证据'
+    label.textContent = '原始录制证据 · JSON'
     const metadata = document.createElement('pre')
     metadata.className = 'studio-code'
     get('studio-demo-evidence')?.removeAttribute('id')
@@ -1287,6 +1395,7 @@ module.exports = function setupStudioWorkbench () {
   demoStart.addEventListener('click', () => request(async () => {
     if (!selection) return
     demo = await invoke('start-demo', { contextRef: selection.contextRef, authorized: true, includeStaticResources: demoIncludeStatic.checked })
+    for (const details of document.querySelectorAll('.studio-recording-step:has(.studio-recording-value)')) details.open = false
     demoChat = false
     appendRecordingMessage('assistant', '正在录制 ' + demo.origin + '。操作完成后点击「停止录制」。')
     status.textContent = '正在录制'
@@ -1294,7 +1403,7 @@ module.exports = function setupStudioWorkbench () {
   demoStop.addEventListener('click', () => request(async () => {
     if (!demo?.active) return
     const evidence = await invoke('stop-demo', { id: demo.id })
-    demo = { id: demo.id, active: false, replayAvailable: evidence.replayAvailable }
+    demo = { id: demo.id, active: false, replayAvailable: evidence.replayAvailable, timeline: evidence.timeline }
     const { requestCount, actionCount, excludedStaticRequests } = evidence.evidence
     const filtered = excludedStaticRequests ? '已过滤 ' + excludedStaticRequests + ' 条静态资源请求。' : ''
     appendRecordingMessage('assistant', '录制已停止。已捕获 ' + requestCount + ' 条请求、' + actionCount + ' 个操作。' + filtered, recordingCard(evidence))
@@ -1308,8 +1417,12 @@ module.exports = function setupStudioWorkbench () {
       const outcome = await invoke(command, { ...payload, authorized: true })
       const done = outcome.status === 'SUCCEEDED'
       const reason = errors[outcome.code] || outcome.code || '请核对当前业务页面。'
+      const failed = demo?.id === payload.id && demo.timeline?.find(step => step.id === outcome.stepId)
+      const stepNumber = failed ? `第 ${demo.timeline.indexOf(failed) + 1} 步` : outcome.stepId
+      const failedStep = failed ? `${stepNumber}「${recordingActionLabels[failed.action] || failed.action}${failed.name ? ' ' + failed.name : ''}」` : stepNumber
+      const phase = { locate: '定位', confirm: '复核目标', dispatch: '执行操作', verify: '核验结果' }[outcome.phase]
       const message = done ? `回放完成，已执行 ${outcome.completed} 个步骤。`
-        : `已执行 ${outcome.completed} 个步骤。${reason}`
+        : `${failedStep ? `${failedStep}${phase ? `在${phase}时` : ''}失败。` : ''}${reason} 已完成 ${outcome.completed} 个步骤。`
       appendRecordingMessage('assistant', message)
       status.textContent = done ? '回放完成' : '回放已停止'
     } finally {

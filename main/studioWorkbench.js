@@ -163,6 +163,7 @@ const studioHandlers = {
   'workbench:reconcile-unknown-request': 'reconcileUnknownRequest',
   'workbench:start-demo': 'startDemo',
   'workbench:stop-demo': 'stopDemo',
+  'workbench:read-recording-input': 'readRecordingInput',
   'workbench:analyze-demo': 'analyzeDemo',
   'workbench:replay-demo': 'replayDemo',
   'workbench:run-recording-js': 'executeWorkflow',
