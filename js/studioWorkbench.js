@@ -37,6 +37,7 @@ module.exports = function setupStudioWorkbench () {
   const orchestrationDelete = get('studio-orchestration-delete')
   const orchestrationAdd = get('studio-orchestration-add')
   const orchestrationSave = get('studio-orchestration-save')
+  const orchestrationRun = get('studio-orchestration-run')
   const orchestrationSteps = get('studio-orchestration-steps')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
@@ -76,6 +77,9 @@ module.exports = function setupStudioWorkbench () {
     WORKFLOW_UNAVAILABLE: '当前没有可执行的录制脚本。',
     INVALID_ORCHESTRATION: '请检查编排名称、步骤字段和延迟。',
     ORCHESTRATION_NOT_FOUND: '编排不存在或已被删除。',
+    UNSUPPORTED_STEP: '当前版本还不能执行滑动、AI 填写或接口请求步骤。',
+    UNSUPPORTED_LOCATOR: '这个步骤没有 CSS 选择器，当前版本还不能执行 XPath-only 步骤。',
+    INVALID_URL: '跳转步骤的 URL 无效。',
     LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
     ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
     ELEMENT_AMBIGUOUS: '有多个控件符合录制时的定位条件。',
@@ -184,6 +188,7 @@ module.exports = function setupStudioWorkbench () {
   let requestPending = false
   let orchestration = { id: '', name: '', version: 0, steps: [] }
   let orchestrationBusy = false
+  let orchestrationRunning = false
   let orchestrationView = 'list'
   let pickerTarget = null
   let demo
@@ -633,6 +638,17 @@ module.exports = function setupStudioWorkbench () {
       meta.className = 'studio-orchestration-card-meta'
       const host = (() => { try { return new URL(item.origin).host } catch { return item.origin } })()
       meta.textContent = '更新于 ' + formatOrchestrationTime(item.updatedAt) + ' · ' + host
+      const actions = document.createElement('div')
+      actions.className = 'studio-orchestration-card-actions'
+      const run = document.createElement('button')
+      run.type = 'button'
+      run.className = 'studio-orchestration-card-run'
+      run.textContent = '执行'
+      run.title = '执行这组编排'
+      run.addEventListener('click', event => {
+        event.stopPropagation()
+        runOrchestration(item).catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error'))
+      })
       const remove = document.createElement('button')
       remove.type = 'button'
       remove.className = 'studio-orchestration-card-delete'
@@ -642,8 +658,32 @@ module.exports = function setupStudioWorkbench () {
         event.stopPropagation()
         deleteOrchestrationById(item).catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error'))
       })
-      card.append(head, meta, remove)
+      actions.append(run, remove)
+      card.append(head, meta, actions)
       orchestrationList.append(card)
+    }
+  }
+
+  async function runOrchestration (item) {
+    if (!selection || orchestrationRunning) return
+    const id = item?.id || orchestration.id
+    const status = orchestrationView === 'editor' ? setOrchestrationStatus : setOrchestrationListStatus
+    if (!id) { status('请先保存这组编排。', 'error'); return }
+    orchestrationRunning = true
+    updateButtons()
+    status('正在执行…')
+    try {
+      const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true })
+      if (result.status === 'SUCCEEDED') {
+        status('已执行 ' + result.completed + '/' + result.total + ' 步。', 'success')
+      } else {
+        status('第 ' + (result.stepId || '?') + ' 步失败：' + (errors[result.code] || result.code), 'error')
+      }
+    } catch (error) {
+      status(errors[error.message] || error.message, 'error')
+    } finally {
+      orchestrationRunning = false
+      updateButtons()
     }
   }
 
@@ -783,8 +823,9 @@ module.exports = function setupStudioWorkbench () {
     orchestrationOpen.disabled = requestPending || Boolean(activeRun) || Boolean(demo?.active) || !selection || orchestrationBusy
     orchestrationNew.disabled = requestPending || orchestrationBusy || !selection
     orchestrationToList.disabled = requestPending || orchestrationBusy
-    orchestrationSave.disabled = requestPending || orchestrationBusy || !selection || orchestrationView !== 'editor'
-    orchestrationAdd.disabled = requestPending || orchestrationBusy || !selection || orchestrationView !== 'editor'
+    orchestrationSave.disabled = requestPending || orchestrationBusy || orchestrationRunning || !selection || orchestrationView !== 'editor'
+    orchestrationRun.disabled = requestPending || orchestrationBusy || orchestrationRunning || !selection || !orchestration.id || orchestrationView !== 'editor'
+    orchestrationAdd.disabled = requestPending || orchestrationBusy || orchestrationRunning || !selection || orchestrationView !== 'editor'
     orchestrationDelete.disabled = requestPending || orchestrationBusy || !orchestration.id || orchestrationView !== 'editor'
     bind.disabled = requestPending || Boolean(activeRun) || Boolean(demo?.active)
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
@@ -1328,6 +1369,7 @@ module.exports = function setupStudioWorkbench () {
   orchestrationToList.addEventListener('click', () => showOrchestrationListView())
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
   orchestrationSave.addEventListener('click', () => request(saveOrchestration))
+  orchestrationRun.addEventListener('click', () => runOrchestration())
   orchestrationDelete.addEventListener('click', () => request(deleteCurrentOrchestration))
   orchestrationName.addEventListener('input', () => { orchestration.name = orchestrationName.value })
   modelSettingsButton.addEventListener('click', openModelSettings)

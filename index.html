@@ -292,7 +292,10 @@
                 <input id="studio-orchestration-name" maxlength="120" placeholder="例如：登录后取数" aria-label="编排名称" />
                 <span id="studio-orchestration-version" class="studio-orchestration-version"></span>
               </div>
-              <button id="studio-orchestration-save" class="studio-button studio-button-primary" type="button">保存</button>
+              <div class="studio-orchestration-editor-actions">
+                <button id="studio-orchestration-run" class="studio-button studio-button-secondary" type="button">执行</button>
+                <button id="studio-orchestration-save" class="studio-button studio-button-primary" type="button">保存</button>
+              </div>
             </header>
             <p id="studio-orchestration-status" class="studio-settings-status" role="status" hidden></p>
             <ol id="studio-orchestration-steps" class="studio-orchestration-steps"></ol>

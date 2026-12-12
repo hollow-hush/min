@@ -2983,7 +2983,6 @@ p.studio-note {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  padding-right: 44px;
 }
 .studio-orchestration-card-head strong {
   min-width: 0;
@@ -3007,26 +3006,42 @@ p.studio-note {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.studio-orchestration-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 3px;
+}
+.studio-orchestration-card-run {
+  padding: 3px 10px;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 600;
+  background: var(--studio-accent);
+  border: 1px solid var(--studio-accent);
+  border-radius: 6px;
+}
+.studio-orchestration-card-run:hover {
+  background: var(--studio-accent-strong);
+  border-color: var(--studio-accent-strong);
+}
 .studio-orchestration-card-delete {
-  position: absolute;
-  top: 9px;
-  right: 8px;
-  padding: 2px 5px;
+  padding: 3px 8px;
   color: var(--studio-muted);
   font-size: 9px;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  opacity: 0.55;
-}
-.studio-orchestration-card:hover .studio-orchestration-card-delete,
-.studio-orchestration-card:focus-within .studio-orchestration-card-delete {
-  opacity: 1;
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
 }
 .studio-orchestration-card-delete:hover {
   color: var(--studio-danger, #b42318);
-  border-color: var(--studio-line);
+  border-color: var(--studio-danger, #b42318);
   background: var(--studio-bg);
+}
+.studio-orchestration-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .studio-orchestration-editor-head {
   position: sticky;

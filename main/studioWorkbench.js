@@ -14,7 +14,7 @@ const studioCommandErrors = new Set([
   'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
   'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE',
   'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE',
-  'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND'
+  'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND', 'UNSUPPORTED_STEP', 'UNSUPPORTED_LOCATOR'
 ])
 let studioService
 const pickerShells = new Map()
@@ -167,6 +167,7 @@ const studioHandlers = {
   'workbench:stop-demo': 'stopDemo',
   'workbench:read-recording-input': 'readRecordingInput',
   'workbench:analyze-demo': 'analyzeDemo',
+  'workbench:execute-orchestration': 'executeOrchestration',
   'workbench:start-picker': 'startPicker',
   'workbench:cancel-picker': 'cancelPicker',
   'workbench:list-orchestrations': 'listOrchestrations',
