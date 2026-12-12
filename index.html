@@ -255,6 +255,7 @@
                 <button id="studio-demo-chat-exit" type="button" class="studio-button studio-button-secondary studio-button-small" hidden>返回普通对话</button>
                 <button id="studio-demo-settings" type="button" class="studio-text-button">Skill 工作台</button>
                 <button id="studio-open-workflow" type="button" class="studio-text-button">打开 JS</button>
+                <button id="studio-orchestration-open" type="button" class="studio-button studio-button-secondary studio-button-small" disabled>编排</button>
               </div>
               <div class="studio-status-line">
                 <span class="studio-status-dot" aria-hidden="true"></span>
@@ -264,6 +265,42 @@
             </div>
           </section>
         </div>
+
+        <section id="studio-orchestration" class="studio-orchestration" aria-labelledby="studio-orchestration-heading" hidden>
+          <div class="studio-settings-top">
+            <button id="studio-orchestration-back" class="studio-settings-back" type="button">
+              <i class="i carbon:chevron-left" aria-hidden="true"></i><span>返回 Agent</span>
+            </button>
+            <span class="studio-settings-kicker">混合式编排</span>
+          </div>
+          <header class="studio-settings-header">
+            <h2 id="studio-orchestration-heading">编排</h2>
+            <p>显式添加点击、滑动、填写、跳转和接口请求步骤，保存为一组有序操作。元素拾取和接口请求分析在后续阶段接入。</p>
+          </header>
+          <p id="studio-orchestration-status" class="studio-settings-status" role="status" hidden></p>
+          <div class="studio-form-stack">
+            <label for="studio-orchestration-name">名称</label>
+            <input id="studio-orchestration-name" maxlength="120" placeholder="例如：登录后取数" />
+            <label for="studio-orchestration-list">已保存编排</label>
+            <div class="studio-input-action">
+              <select id="studio-orchestration-list"><option value="">新建编排</option></select>
+              <button id="studio-orchestration-load" class="studio-button studio-button-secondary" type="button" disabled>打开</button>
+              <button id="studio-orchestration-delete" class="studio-button studio-button-secondary" type="button" disabled>删除</button>
+            </div>
+            <div class="studio-button-row studio-orchestration-add">
+              <select id="studio-orchestration-add-type">
+                <option value="click">点击</option>
+                <option value="swipe">滑动</option>
+                <option value="fill">填写</option>
+                <option value="navigate">跳转</option>
+                <option value="request">接口请求</option>
+              </select>
+              <button id="studio-orchestration-add" class="studio-button studio-button-secondary" type="button">添加步骤</button>
+              <button id="studio-orchestration-save" class="studio-button studio-button-primary" type="button">保存</button>
+            </div>
+            <ol id="studio-orchestration-steps" class="studio-orchestration-steps"></ol>
+          </div>
+        </section>
 
         <section id="studio-settings" class="studio-settings" aria-labelledby="studio-settings-heading" hidden>
           <div class="studio-settings-top">

@@ -22,6 +22,18 @@ module.exports = function setupStudioWorkbench () {
   const settingsButton = get('studio-open-settings')
   const settingsBack = get('studio-settings-back')
   const settingsStatus = get('studio-settings-status')
+  const orchestrationPanel = get('studio-orchestration')
+  const orchestrationOpen = get('studio-orchestration-open')
+  const orchestrationBack = get('studio-orchestration-back')
+  const orchestrationStatus = get('studio-orchestration-status')
+  const orchestrationName = get('studio-orchestration-name')
+  const orchestrationList = get('studio-orchestration-list')
+  const orchestrationLoad = get('studio-orchestration-load')
+  const orchestrationDelete = get('studio-orchestration-delete')
+  const orchestrationAddType = get('studio-orchestration-add-type')
+  const orchestrationAdd = get('studio-orchestration-add')
+  const orchestrationSave = get('studio-orchestration-save')
+  const orchestrationSteps = get('studio-orchestration-steps')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -58,6 +70,8 @@ module.exports = function setupStudioWorkbench () {
     REPLAY_START_PAGE_MISMATCH: '请恢复录制时的业务页面后重试。',
     INVALID_WORKFLOW_SOURCE: '请选择工作台生成的录制 JS 文件。',
     WORKFLOW_UNAVAILABLE: '当前没有可执行的录制脚本。',
+    INVALID_ORCHESTRATION: '请检查编排名称、步骤字段和延迟。',
+    ORCHESTRATION_NOT_FOUND: '编排不存在或已被删除。',
     LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
     ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
     ELEMENT_AMBIGUOUS: '有多个控件符合录制时的定位条件。',
@@ -164,6 +178,8 @@ module.exports = function setupStudioWorkbench () {
   let committedRunId
   const finalStatuses = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN'])
   let requestPending = false
+  let orchestration = { id: '', name: '', steps: [] }
+  let orchestrationBusy = false
   let demo
   let demoChat = false
   let skillDraft
@@ -301,6 +317,7 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function showSettings (open, focus = true) {
+    if (open && !orchestrationPanel.hidden) showOrchestration(false, false)
     settings.hidden = !open
     main.hidden = open
     settingsButton.hidden = open
@@ -316,7 +333,277 @@ module.exports = function setupStudioWorkbench () {
     else settingsButton.focus()
   }
 
+  function setOrchestrationStatus (message, kind = '') {
+    orchestrationStatus.textContent = message
+    orchestrationStatus.hidden = !message
+    orchestrationStatus.dataset.state = kind
+  }
+
+  function newOrchestration () {
+    orchestration = { id: '', name: '', steps: [] }
+    orchestrationName.value = ''
+    renderOrchestrationSteps()
+    setOrchestrationStatus('')
+    orchestrationDelete.disabled = true
+  }
+
+  function defaultOrchestrationStep (kind) {
+    const id = 'step-' + (orchestration.steps.length + 1) + '-' + Math.random().toString(36).slice(2, 7)
+    const base = { id, kind, name: kind === 'click' ? '点击' : kind === 'swipe' ? '滑动' : kind === 'fill' ? '填写' : kind === 'navigate' ? '跳转' : '接口请求',
+      description: '', delayMs: 0 }
+    if (kind === 'click') return Object.assign(base, { locator: { css: '', xpath: '', framePath: [] } })
+    if (kind === 'fill') return Object.assign(base, { locator: { css: '', xpath: '', framePath: [] }, mode: 'manual', value: '', sensitive: false })
+    if (kind === 'navigate') return Object.assign(base, { url: '' })
+    if (kind === 'swipe') return Object.assign(base, { direction: 'down', distance: 300, durationMs: 300 })
+    return Object.assign(base, { source: '', requestDelay: { minMs: 200, maxMs: 800 }, outputs: [] })
+  }
+
+  function orchestrationInput (type, value, onInput, options = {}) {
+    const input = document.createElement('input')
+    input.type = type
+    if (options.min !== undefined) input.min = String(options.min)
+    if (options.max !== undefined) input.max = String(options.max)
+    if (options.step !== undefined) input.step = String(options.step)
+    if (options.placeholder) input.placeholder = options.placeholder
+    input.value = value === undefined || value === null ? '' : String(value)
+    input.addEventListener('input', () => onInput(input.value))
+    return input
+  }
+
+  function orchestrationLabel (text, control, wide = false) {
+    const label = document.createElement('label')
+    if (wide) label.className = 'wide'
+    label.append(document.createTextNode(text), control)
+    return label
+  }
+
+  function orchestrationTextArea (value, onInput, placeholder = '') {
+    const area = document.createElement('textarea')
+    area.value = value || ''
+    area.placeholder = placeholder
+    area.addEventListener('input', () => onInput(area.value))
+    return area
+  }
+
+  function renderOrchestrationSteps () {
+    orchestrationSteps.replaceChildren()
+    if (!orchestration.steps.length) {
+      const empty = document.createElement('li')
+      empty.className = 'studio-orchestration-empty'
+      empty.textContent = '还没有步骤。选择类型后点击“添加步骤”。'
+      orchestrationSteps.append(empty)
+      return
+    }
+    orchestration.steps.forEach((step, index) => {
+      const item = document.createElement('li')
+      item.className = 'studio-orchestration-step'
+      const head = document.createElement('div')
+      head.className = 'studio-orchestration-step-head'
+      const number = document.createElement('span')
+      number.className = 'studio-orchestration-step-index'
+      number.textContent = '#' + (index + 1)
+      const name = orchestrationInput('text', step.name, value => { step.name = value })
+      name.maxLength = 120
+      const up = document.createElement('button')
+      up.type = 'button'; up.textContent = '↑'; up.disabled = index === 0
+      up.addEventListener('click', () => {
+        const [moved] = orchestration.steps.splice(index, 1)
+        orchestration.steps.splice(index - 1, 0, moved)
+        renderOrchestrationSteps()
+      })
+      const down = document.createElement('button')
+      down.type = 'button'; down.textContent = '↓'; down.disabled = index === orchestration.steps.length - 1
+      down.addEventListener('click', () => {
+        const [moved] = orchestration.steps.splice(index, 1)
+        orchestration.steps.splice(index + 1, 0, moved)
+        renderOrchestrationSteps()
+      })
+      const remove = document.createElement('button')
+      remove.type = 'button'; remove.textContent = '×'
+      remove.addEventListener('click', () => {
+        orchestration.steps.splice(index, 1)
+        renderOrchestrationSteps()
+      })
+      head.append(number, name, up, down, remove)
+
+      const grid = document.createElement('div')
+      grid.className = 'studio-orchestration-grid'
+      grid.append(orchestrationLabel('延迟（ms）', orchestrationInput('number', step.delayMs,
+        value => { step.delayMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
+      grid.append(orchestrationLabel('描述', orchestrationInput('text', step.description || '',
+        value => { step.description = value })))
+      if (step.kind === 'click' || step.kind === 'fill') {
+        grid.append(orchestrationLabel('CSS 选择器', orchestrationInput('text', step.locator?.css || '',
+          value => { step.locator.css = value }, { placeholder: '#submit 或 [data-testid="x"]' })))
+        grid.append(orchestrationLabel('XPath', orchestrationInput('text', step.locator?.xpath || '',
+          value => { step.locator.xpath = value }, { placeholder: '//*[@id="submit"]' })))
+      }
+      if (step.kind === 'fill') {
+        const mode = document.createElement('select')
+        for (const value of ['manual', 'ai']) mode.append(new Option(value === 'manual' ? '人工填写' : 'AI 填写', value))
+        mode.value = step.mode
+        mode.addEventListener('change', () => {
+          step.mode = mode.value
+          if (step.mode === 'manual') { step.value = ''; delete step.prompt } else { step.prompt = ''; delete step.value; delete step.sensitive }
+          renderOrchestrationSteps()
+        })
+        grid.append(orchestrationLabel('填写方式', mode))
+        if (step.mode === 'ai') {
+          grid.append(orchestrationLabel('AI 提示', orchestrationTextArea(step.prompt, value => { step.prompt = value },
+            '说明希望 AI 填写的文本'), true))
+        } else {
+          grid.append(orchestrationLabel('填写内容', orchestrationTextArea(step.value, value => { step.value = value }), true))
+          const sensitive = document.createElement('label')
+          const checkbox = document.createElement('input')
+          checkbox.type = 'checkbox'
+          checkbox.checked = step.sensitive === true
+          checkbox.addEventListener('change', () => { step.sensitive = checkbox.checked })
+          sensitive.append(checkbox, document.createTextNode(' 敏感内容（界面用 * 掩码）'))
+          grid.append(sensitive)
+        }
+      }
+      if (step.kind === 'navigate') {
+        grid.append(orchestrationLabel('URL', orchestrationInput('url', step.url, value => { step.url = value },
+          { placeholder: 'https://example.com/page' }), true))
+      }
+      if (step.kind === 'swipe') {
+        const direction = document.createElement('select')
+        for (const [value, label] of [['up', '向上'], ['down', '向下'], ['left', '向左'], ['right', '向右']]) {
+          direction.append(new Option(label, value))
+        }
+        direction.value = step.direction
+        direction.addEventListener('change', () => { step.direction = direction.value })
+        grid.append(orchestrationLabel('方向', direction))
+        grid.append(orchestrationLabel('距离（px）', orchestrationInput('number', step.distance,
+          value => { step.distance = Number(value) || 0 }, { min: 1, max: 2000, step: 1 })))
+        grid.append(orchestrationLabel('持续时间（ms）', orchestrationInput('number', step.durationMs,
+          value => { step.durationMs = Number(value) || 0 }, { min: 1, max: 5000, step: 1 })))
+      }
+      if (step.kind === 'request') {
+        grid.append(orchestrationLabel('请求 JS', orchestrationTextArea(step.source, value => { step.source = value },
+          '由接口请求分析生成或手动编辑'), true))
+        grid.append(orchestrationLabel('随机最小延迟（ms）', orchestrationInput('number', step.requestDelay?.minMs ?? 0,
+          value => { step.requestDelay.minMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
+        grid.append(orchestrationLabel('随机最大延迟（ms）', orchestrationInput('number', step.requestDelay?.maxMs ?? 0,
+          value => { step.requestDelay.maxMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
+        grid.append(orchestrationLabel('输出字段（逗号分隔）', orchestrationInput('text', (step.outputs || []).join(', '),
+          value => { step.outputs = value.split(',').map(item => item.trim()).filter(Boolean) }), true))
+      }
+      item.append(head, grid)
+      orchestrationSteps.append(item)
+    })
+  }
+
+  async function refreshOrchestrationList () {
+    if (!selection) {
+      orchestrationList.replaceChildren(new Option('新建编排', ''))
+      orchestrationLoad.disabled = true
+      orchestrationDelete.disabled = true
+      return
+    }
+    const current = orchestration.id || orchestrationList.value
+    const response = await invoke('list-orchestrations', { contextRef: selection.contextRef })
+    orchestrationList.replaceChildren(new Option('新建编排', ''))
+    for (const item of response.items) {
+      orchestrationList.append(new Option(item.name + ' · v' + item.version, item.id))
+    }
+    if (current && response.items.some(item => item.id === current)) orchestrationList.value = current
+    else if (orchestration.id) orchestration.id = ''
+    orchestrationLoad.disabled = !orchestrationList.value
+    orchestrationDelete.disabled = !orchestration.id
+  }
+
+  function showOrchestration (open, focus = true) {
+    if (open) {
+      if (!settings.hidden) showSettings(false, false)
+      orchestrationPanel.hidden = false
+      main.hidden = true
+      settingsButton.hidden = true
+      orchestrationPanel.scrollTop = 0
+      orchestrationName.value = orchestration.name
+      renderOrchestrationSteps()
+      refreshOrchestrationList().catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error'))
+      if (focus) orchestrationName.focus()
+    } else {
+      orchestrationPanel.hidden = true
+      main.hidden = false
+      settingsButton.hidden = false
+      if (focus) orchestrationOpen.focus()
+    }
+  }
+
+  async function saveOrchestration () {
+    if (!selection || orchestrationBusy) return
+    const name = orchestrationName.value.trim()
+    if (!name) { setOrchestrationStatus('请先填写编排名称。', 'error'); orchestrationName.focus(); return }
+    orchestrationBusy = true
+    orchestrationSave.disabled = true
+    try {
+      const saved = await invoke('save-orchestration', { contextRef: selection.contextRef,
+        ...(orchestration.id && { id: orchestration.id }), name, steps: orchestration.steps })
+      orchestration.id = saved.id
+      orchestration.name = saved.name
+      await refreshOrchestrationList()
+      orchestrationList.value = saved.id
+      orchestrationLoad.disabled = false
+      orchestrationDelete.disabled = false
+      setOrchestrationStatus('已保存 v' + saved.version + '，共 ' + saved.steps.length + ' 步。', 'success')
+    } catch (error) {
+      setOrchestrationStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      orchestrationBusy = false
+      orchestrationSave.disabled = false
+      updateButtons()
+    }
+  }
+
+  async function loadOrchestration () {
+    if (!selection || orchestrationBusy) return
+    const id = orchestrationList.value
+    if (!id) { newOrchestration(); return }
+    orchestrationBusy = true
+    try {
+      const data = await invoke('get-orchestration', { contextRef: selection.contextRef, id })
+      orchestration = { id: data.id, name: data.name, steps: data.steps }
+      orchestrationName.value = data.name
+      renderOrchestrationSteps()
+      orchestrationLoad.disabled = false
+      orchestrationDelete.disabled = false
+      setOrchestrationStatus('已打开 v' + data.version + '。', 'success')
+    } catch (error) {
+      setOrchestrationStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      orchestrationBusy = false
+      updateButtons()
+    }
+  }
+
+  async function deleteOrchestration () {
+    if (!selection || orchestrationBusy || !orchestration.id) return
+    orchestrationBusy = true
+    try {
+      await invoke('delete-orchestration', { contextRef: selection.contextRef, id: orchestration.id })
+      newOrchestration()
+      await refreshOrchestrationList()
+      setOrchestrationStatus('已删除。', 'success')
+    } catch (error) {
+      setOrchestrationStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      orchestrationBusy = false
+      updateButtons()
+    }
+  }
+
+  function addOrchestrationStep () {
+    orchestration.steps.push(defaultOrchestrationStep(orchestrationAddType.value))
+    renderOrchestrationSteps()
+    const items = orchestrationSteps.querySelectorAll('.studio-orchestration-step')
+    const last = items[items.length - 1]
+    if (last) last.scrollIntoView({ block: 'nearest' })
+  }
+
   function show (open) {
+    if (!orchestrationPanel.hidden) showOrchestration(false, false)
     if (!settings.hidden) showSettings(false, false)
     panel.hidden = !open
     toggle.setAttribute('aria-expanded', String(open))
@@ -372,6 +659,11 @@ module.exports = function setupStudioWorkbench () {
     get('studio-schedule-refresh').disabled = requestPending || !selection
     get('studio-diagnostics-load').disabled = requestPending
     const activeRun = run && !finalStatuses.has(run.status)
+    orchestrationOpen.disabled = requestPending || Boolean(activeRun) || Boolean(demo?.active) || !selection || orchestrationBusy
+    orchestrationSave.disabled = requestPending || orchestrationBusy || !selection
+    orchestrationAdd.disabled = requestPending || orchestrationBusy || !selection
+    orchestrationLoad.disabled = requestPending || orchestrationBusy || !orchestrationList.value
+    orchestrationDelete.disabled = requestPending || orchestrationBusy || !orchestration.id
     bind.disabled = requestPending || Boolean(activeRun) || Boolean(demo?.active)
     get('studio-request-send').disabled = requestPending || Boolean(demo?.active) || !selection || !draftClean
     requestAgent.disabled = !draftClean || !modelSelect.value
@@ -908,11 +1200,24 @@ module.exports = function setupStudioWorkbench () {
   get('studio-agent-close').addEventListener('click', () => show(false))
   settingsButton.addEventListener('click', () => showSettings(true))
   settingsBack.addEventListener('click', () => showSettings(false))
+  orchestrationOpen.addEventListener('click', () => showOrchestration(true))
+  orchestrationBack.addEventListener('click', () => showOrchestration(false))
+  orchestrationAdd.addEventListener('click', addOrchestrationStep)
+  orchestrationSave.addEventListener('click', () => request(saveOrchestration))
+  orchestrationLoad.addEventListener('click', () => request(loadOrchestration))
+  orchestrationDelete.addEventListener('click', () => request(deleteOrchestration))
+  orchestrationList.addEventListener('change', () => {
+    orchestrationLoad.disabled = !orchestrationList.value
+    if (!orchestrationList.value) newOrchestration()
+    orchestrationDelete.disabled = !orchestration.id
+  })
+  orchestrationName.addEventListener('input', () => { orchestration.name = orchestrationName.value })
   modelSettingsButton.addEventListener('click', openModelSettings)
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.stopPropagation()
-      if (!settings.hidden) showSettings(false)
+      if (!orchestrationPanel.hidden) showOrchestration(false)
+      else if (!settings.hidden) showSettings(false)
       else show(false)
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && settings.hidden && !start.disabled) {
       event.preventDefault()

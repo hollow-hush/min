@@ -13,7 +13,8 @@ const studioCommandErrors = new Set([
   'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
   'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
   'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE',
-  'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE'
+  'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE',
+  'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND'
 ])
 let studioService
 
@@ -165,6 +166,10 @@ const studioHandlers = {
   'workbench:stop-demo': 'stopDemo',
   'workbench:read-recording-input': 'readRecordingInput',
   'workbench:analyze-demo': 'analyzeDemo',
+  'workbench:list-orchestrations': 'listOrchestrations',
+  'workbench:save-orchestration': 'saveOrchestration',
+  'workbench:get-orchestration': 'getOrchestration',
+  'workbench:delete-orchestration': 'deleteOrchestration',
   'workbench:replay-demo': 'replayDemo',
   'workbench:run-recording-js': 'executeWorkflow',
   'workbench:save-recording-js': 'saveWorkflow',
