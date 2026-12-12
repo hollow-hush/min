@@ -677,7 +677,9 @@ module.exports = function setupStudioWorkbench () {
       if (result.status === 'SUCCEEDED') {
         status('已执行 ' + result.completed + '/' + result.total + ' 步。', 'success')
       } else {
-        status('第 ' + (result.stepId || '?') + ' 步失败：' + (errors[result.code] || result.code), 'error')
+        const position = result.stepIndex ? '第 ' + result.stepIndex + ' 步' : '步骤 ' + (result.stepId || '?')
+        const label = result.stepName ? position + '「' + result.stepName + '」' : position
+        status(label + '失败：' + (errors[result.code] || result.code), 'error')
       }
     } catch (error) {
       status(errors[error.message] || error.message, 'error')
