@@ -3073,12 +3073,6 @@ p.studio-note {
   border: 1px solid var(--studio-line);
   border-radius: 6px;
 }
-.studio-orchestration-version {
-  flex: none;
-  color: var(--studio-muted);
-  font-family: var(--studio-mono);
-  font-size: 9px;
-}
 .studio-orchestration-step-head {
   display: flex;
   flex-wrap: wrap;

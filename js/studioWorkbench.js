@@ -33,7 +33,6 @@ module.exports = function setupStudioWorkbench () {
   const orchestrationList = get('studio-orchestration-list')
   const orchestrationNew = get('studio-orchestration-new')
   const orchestrationToList = get('studio-orchestration-to-list')
-  const orchestrationVersion = get('studio-orchestration-version')
   const orchestrationDelete = get('studio-orchestration-delete')
   const orchestrationAdd = get('studio-orchestration-add')
   const orchestrationSave = get('studio-orchestration-save')
@@ -363,7 +362,6 @@ module.exports = function setupStudioWorkbench () {
   function resetOrchestration () {
     orchestration = { id: '', name: '', version: 0, steps: [] }
     orchestrationName.value = ''
-    orchestrationVersion.textContent = ''
     renderOrchestrationSteps()
     setOrchestrationStatus('')
   }
@@ -394,7 +392,6 @@ module.exports = function setupStudioWorkbench () {
     orchestrationListView.hidden = true
     orchestrationEditorView.hidden = false
     orchestrationName.value = orchestration.name
-    orchestrationVersion.textContent = orchestration.version ? 'v' + orchestration.version : '新编排'
     renderOrchestrationSteps()
     updateButtons()
   }
@@ -409,7 +406,8 @@ module.exports = function setupStudioWorkbench () {
 
   function defaultOrchestrationStep (kind, previous) {
     const id = previous?.id || 'step-' + (orchestration.steps.length + 1) + '-' + Math.random().toString(36).slice(2, 7)
-    const base = { id, kind, name: previous?.name || orchestrationStepLabel(kind),
+    const previousDefaultName = previous && previous.name === orchestrationStepLabel(previous.kind)
+    const base = { id, kind, name: previous && !previousDefaultName ? previous.name : orchestrationStepLabel(kind),
       description: previous?.description || '', delayMs: previous?.delayMs ?? 0 }
     if (kind === 'click') return Object.assign(base, { locator: previous?.locator || { css: '', xpath: '', framePath: [] } })
     if (kind === 'fill') return Object.assign(base, { locator: previous?.locator || { css: '', xpath: '', framePath: [] },
@@ -631,9 +629,7 @@ module.exports = function setupStudioWorkbench () {
       head.className = 'studio-orchestration-card-head'
       const name = document.createElement('strong')
       name.textContent = item.name
-      const version = document.createElement('span')
-      version.textContent = 'v' + item.version
-      head.append(name, version)
+      head.append(name)
       const meta = document.createElement('div')
       meta.className = 'studio-orchestration-card-meta'
       const host = (() => { try { return new URL(item.origin).host } catch { return item.origin } })()
@@ -696,7 +692,7 @@ module.exports = function setupStudioWorkbench () {
       const data = await invoke('get-orchestration', { contextRef: selection.contextRef, id })
       orchestration = { id: data.id, name: data.name, version: data.version, steps: data.steps }
       showOrchestrationEditor()
-      setOrchestrationStatus('已打开 v' + data.version + '。', 'success')
+      setOrchestrationStatus('已打开。', 'success')
     } finally {
       orchestrationBusy = false
       updateButtons()
@@ -721,8 +717,7 @@ module.exports = function setupStudioWorkbench () {
       orchestration.id = saved.id
       orchestration.name = saved.name
       orchestration.version = saved.version
-      orchestrationVersion.textContent = 'v' + saved.version
-      setOrchestrationStatus('已保存 v' + saved.version + '，共 ' + saved.steps.length + ' 步。', 'success')
+      setOrchestrationStatus('已保存，共 ' + saved.steps.length + ' 步。', 'success')
       refreshOrchestrationList().catch(() => {})
     } catch (error) {
       setOrchestrationStatus(errors[error.message] || error.message, 'error')
