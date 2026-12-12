@@ -273,32 +273,31 @@
             </button>
             <span class="studio-settings-kicker">混合式编排</span>
           </div>
-          <header class="studio-settings-header">
-            <h2 id="studio-orchestration-heading">编排</h2>
-            <p>显式添加点击、滑动、填写、跳转和接口请求步骤，保存为一组有序操作。元素拾取和接口请求分析在后续阶段接入。</p>
-          </header>
-          <p id="studio-orchestration-status" class="studio-settings-status" role="status" hidden></p>
-          <div class="studio-form-stack">
-            <label for="studio-orchestration-name">名称</label>
-            <input id="studio-orchestration-name" maxlength="120" placeholder="例如：登录后取数" />
-            <label for="studio-orchestration-list">已保存编排</label>
-            <div class="studio-input-action">
-              <select id="studio-orchestration-list"><option value="">新建编排</option></select>
-              <button id="studio-orchestration-load" class="studio-button studio-button-secondary" type="button" disabled>打开</button>
-              <button id="studio-orchestration-delete" class="studio-button studio-button-secondary" type="button" disabled>删除</button>
-            </div>
-            <div class="studio-button-row studio-orchestration-add">
-              <select id="studio-orchestration-add-type">
-                <option value="click">点击</option>
-                <option value="swipe">滑动</option>
-                <option value="fill">填写</option>
-                <option value="navigate">跳转</option>
-                <option value="request">接口请求</option>
-              </select>
-              <button id="studio-orchestration-add" class="studio-button studio-button-secondary" type="button">添加步骤</button>
+          <div id="studio-orchestration-list-view" class="studio-orchestration-list-view">
+            <header class="studio-orchestration-list-head">
+              <div>
+                <h2 id="studio-orchestration-heading">编排</h2>
+                <p>选择一组编排继续编辑，或新建一组。</p>
+              </div>
+              <button id="studio-orchestration-new" class="studio-button studio-button-primary" type="button">新建编排</button>
+            </header>
+            <p id="studio-orchestration-list-status" class="studio-settings-status" role="status" hidden></p>
+            <div id="studio-orchestration-list" class="studio-orchestration-list"></div>
+          </div>
+
+          <div id="studio-orchestration-editor-view" class="studio-orchestration-editor-view" hidden>
+            <header class="studio-orchestration-editor-head">
+              <button id="studio-orchestration-to-list" class="studio-text-button" type="button">← 返回列表</button>
+              <div class="studio-orchestration-editor-title">
+                <input id="studio-orchestration-name" maxlength="120" placeholder="例如：登录后取数" aria-label="编排名称" />
+                <span id="studio-orchestration-version" class="studio-orchestration-version"></span>
+              </div>
               <button id="studio-orchestration-save" class="studio-button studio-button-primary" type="button">保存</button>
-            </div>
+            </header>
+            <p id="studio-orchestration-status" class="studio-settings-status" role="status" hidden></p>
             <ol id="studio-orchestration-steps" class="studio-orchestration-steps"></ol>
+            <button id="studio-orchestration-add" class="studio-orchestration-add-button" type="button">+ 添加步骤</button>
+            <button id="studio-orchestration-delete" class="studio-orchestration-delete" type="button">删除这组编排</button>
           </div>
         </section>
 
