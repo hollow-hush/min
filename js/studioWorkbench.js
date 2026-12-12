@@ -180,6 +180,7 @@ module.exports = function setupStudioWorkbench () {
   let requestPending = false
   let orchestration = { id: '', name: '', steps: [] }
   let orchestrationBusy = false
+  let pickerTarget = null
   let demo
   let demoChat = false
   let skillDraft
@@ -385,6 +386,18 @@ module.exports = function setupStudioWorkbench () {
     return area
   }
 
+  async function startOrchestrationPicker (step) {
+    if (!selection || orchestrationBusy) return
+    pickerTarget = step
+    setOrchestrationStatus('在页面上点击目标控件，Esc 取消。')
+    try {
+      await invoke('start-picker', { contextRef: selection.contextRef })
+    } catch (error) {
+      pickerTarget = null
+      setOrchestrationStatus(errors[error.message] || error.message, 'error')
+    }
+  }
+
   function renderOrchestrationSteps () {
     orchestrationSteps.replaceChildren()
     if (!orchestration.steps.length) {
@@ -437,6 +450,12 @@ module.exports = function setupStudioWorkbench () {
           value => { step.locator.css = value }, { placeholder: '#submit 或 [data-testid="x"]' })))
         grid.append(orchestrationLabel('XPath', orchestrationInput('text', step.locator?.xpath || '',
           value => { step.locator.xpath = value }, { placeholder: '//*[@id="submit"]' })))
+        const pick = document.createElement('button')
+        pick.type = 'button'
+        pick.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'
+        pick.textContent = '拾取控件'
+        pick.addEventListener('click', () => startOrchestrationPicker(step))
+        grid.append(pick)
       }
       if (step.kind === 'fill') {
         const mode = document.createElement('select')
@@ -525,6 +544,10 @@ module.exports = function setupStudioWorkbench () {
       refreshOrchestrationList().catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error'))
       if (focus) orchestrationName.focus()
     } else {
+      if (pickerTarget) {
+        pickerTarget = null
+        if (selection) invoke('cancel-picker', { contextRef: selection.contextRef }).catch(() => {})
+      }
       orchestrationPanel.hidden = true
       main.hidden = false
       settingsButton.hidden = false
@@ -2222,6 +2245,28 @@ module.exports = function setupStudioWorkbench () {
       if (run) render(await invoke('command-run', { runId: run.runId, command }))
     }))
   }
+  ipc.on('studio-picker:selected', (_event, payload) => {
+    const step = pickerTarget
+    pickerTarget = null
+    if (!step || !selection || !orchestration.steps.includes(step) || !payload || payload.origin !== selection.origin) return
+    const css = typeof payload.css === 'string' ? payload.css.slice(0, 640) : ''
+    const xpath = typeof payload.xpath === 'string' ? payload.xpath.slice(0, 640) : ''
+    if (!css && !xpath) {
+      setOrchestrationStatus('没有取得可用的定位信息。', 'error')
+      return
+    }
+    const framePath = Array.isArray(payload.framePath) ? payload.framePath.filter(index => Number.isSafeInteger(index) && index >= 0 && index < 100) : []
+    step.locator = { css, ...(xpath && { xpath }), framePath }
+    renderOrchestrationSteps()
+    setOrchestrationStatus('已拾取 ' + (payload.tag || '控件') + '。', 'success')
+  })
+
+  ipc.on('studio-picker:cancelled', () => {
+    if (!pickerTarget) return
+    pickerTarget = null
+    setOrchestrationStatus('已取消拾取。')
+  })
+
   ipc.on('workbench:run-event', (_event, event) => {
     if (!panel.hidden && run?.runId === event.runId && event.eventSeq > run.eventSeq) refresh(run.runId)
   })

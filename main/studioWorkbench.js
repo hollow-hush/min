@@ -17,6 +17,7 @@ const studioCommandErrors = new Set([
   'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND'
 ])
 let studioService
+const pickerShells = new Map()
 
 function studioGetService () {
   if (!studioService) {
@@ -166,6 +167,8 @@ const studioHandlers = {
   'workbench:stop-demo': 'stopDemo',
   'workbench:read-recording-input': 'readRecordingInput',
   'workbench:analyze-demo': 'analyzeDemo',
+  'workbench:start-picker': 'startPicker',
+  'workbench:cancel-picker': 'cancelPicker',
   'workbench:list-orchestrations': 'listOrchestrations',
   'workbench:save-orchestration': 'saveOrchestration',
   'workbench:get-orchestration': 'getOrchestration',
@@ -210,6 +213,32 @@ ipc.on('studio-demo:action', (event, payload) => {
   try { studioService.recordDemoAction(event.sender, payload) } catch { /* Ignore malformed page event metadata. */ }
 })
 
+ipc.on('studio-picker:selected', (event, raw) => {
+  if (event.senderFrame !== event.sender.mainFrame || !raw || typeof raw !== 'object') return
+  const entry = pickerShells.get(event.sender.id)
+  if (!entry || entry.shell.isDestroyed() || raw.token !== entry.token) return
+  pickerShells.delete(event.sender.id)
+  const framePath = Array.isArray(raw.framePath) && raw.framePath.length <= 3 &&
+    raw.framePath.every(index => Number.isSafeInteger(index) && index >= 0 && index < 100) ? raw.framePath : []
+  entry.shell.send('studio-picker:selected', {
+    token: entry.token,
+    origin: typeof raw.origin === 'string' ? raw.origin.slice(0, 300) : '',
+    css: typeof raw.css === 'string' ? raw.css.slice(0, 640) : '',
+    xpath: typeof raw.xpath === 'string' ? raw.xpath.slice(0, 640) : '',
+    framePath,
+    tag: typeof raw.tag === 'string' ? raw.tag.slice(0, 40) : '',
+    name: typeof raw.name === 'string' ? raw.name.slice(0, 160) : ''
+  })
+})
+
+ipc.on('studio-picker:cancelled', (event, raw) => {
+  if (event.senderFrame !== event.sender.mainFrame || !raw || typeof raw !== 'object') return
+  const entry = pickerShells.get(event.sender.id)
+  if (!entry || entry.shell.isDestroyed() || raw.token !== entry.token) return
+  pickerShells.delete(event.sender.id)
+  entry.shell.send('studio-picker:cancelled', { token: entry.token })
+})
+
 for (const [channel, method] of Object.entries(studioHandlers)) {
   ipc.handle(channel, async (event, args) => {
     if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
@@ -217,6 +246,10 @@ for (const [channel, method] of Object.entries(studioHandlers)) {
     try {
       const result = await studioGetService()[method](event.sender, args)
       if (!studioTrustedSender(event)) return { error: 'PERMISSION_DENIED' }
+      if (method === 'startPicker' && result && result.webContentsId) {
+        pickerShells.set(result.webContentsId, { shell: event.sender, token: result.token })
+      }
+      if (method === 'cancelPicker' && result && result.webContentsId) pickerShells.delete(result.webContentsId)
       studioTrackRun(event.sender, result)
       studioLogger.debug('ipc.done', { channel, durationMs: Date.now() - startedAt })
       return result

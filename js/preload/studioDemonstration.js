@@ -306,6 +306,135 @@
     }
   }
 
+  function pickerXPathMatches (path, element) {
+    try {
+      return document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue === element
+    } catch (_) { return false }
+  }
+
+  function pickerXPath (element) {
+    if (element.id && element.id.indexOf('"') === -1) {
+      var idPath = '//*[@id="' + element.id + '"]'
+      if (pickerXPathMatches(idPath, element)) return idPath
+    }
+    var parts = []
+    for (var node = element; node && node !== document.documentElement; node = node.parentElement) {
+      var tag = node.localName
+      if (!tag || !/^[a-z][a-z0-9-]*$/.test(tag)) return ''
+      var index = 1
+      for (var sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        if (sibling.localName === tag) index++
+      }
+      parts.unshift(tag + '[' + index + ']')
+    }
+    if (!parts.length) return ''
+    var path = '/html/' + parts.join('/')
+    return pickerXPathMatches(path, element) ? path : ''
+  }
+
+  var picker = null
+
+  function pickerStop () {
+    if (!picker) return
+    document.removeEventListener('mousemove', pickerMove, true)
+    document.removeEventListener('click', pickerClick, true)
+    document.removeEventListener('keydown', pickerKey, true)
+    window.removeEventListener('scroll', pickerRefresh, true)
+    window.removeEventListener('resize', pickerRefresh, true)
+    if (picker.overlay && picker.overlay.parentNode) picker.overlay.parentNode.removeChild(picker.overlay)
+    if (picker.label && picker.label.parentNode) picker.label.parentNode.removeChild(picker.label)
+    if (picker.previousCursor) document.documentElement.style.cursor = picker.previousCursor
+    else document.documentElement.style.removeProperty('cursor')
+    picker = null
+  }
+
+  function pickerRefresh () {
+    if (!picker || !picker.hover || !picker.hover.isConnected) return
+    var rect = picker.hover.getBoundingClientRect()
+    picker.overlay.style.left = rect.left + 'px'
+    picker.overlay.style.top = rect.top + 'px'
+    picker.overlay.style.width = Math.max(0, rect.width) + 'px'
+    picker.overlay.style.height = Math.max(0, rect.height) + 'px'
+    picker.overlay.style.display = 'block'
+    picker.label.style.left = Math.max(0, rect.left) + 'px'
+    picker.label.style.top = Math.max(0, rect.top - 20) + 'px'
+    picker.label.textContent = picker.hover.localName + (picker.hover.id ? '#' + picker.hover.id : '') + ' · ' +
+      Math.round(rect.width) + '×' + Math.round(rect.height)
+    picker.label.style.display = 'block'
+  }
+
+  function pickerMove (event) {
+    if (!picker) return
+    var element = document.elementFromPoint(event.clientX, event.clientY)
+    if (!element || element === picker.overlay || element === picker.label || !(element instanceof HTMLElement)) return
+    picker.hover = element
+    pickerRefresh()
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  function pickerClick (event) {
+    if (!picker) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
+    var element = document.elementFromPoint(event.clientX, event.clientY) || event.target
+    if (!(element instanceof HTMLElement)) return
+    var selectors = selectorsOf(element)
+    var payload = {
+      token: picker.token,
+      origin: location.origin,
+      css: selectors.selector || '',
+      xpath: pickerXPath(element),
+      framePath: [],
+      tag: element.localName,
+      name: normalizeName(element.getAttribute('aria-label') || element.innerText || '')
+    }
+    ipc.send('studio-picker:selected', payload)
+    pickerStop()
+  }
+
+  function pickerKey (event) {
+    if (!picker || event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
+    var token = picker.token
+    pickerStop()
+    ipc.send('studio-picker:cancelled', { token: token })
+  }
+
+  function pickerStart (data) {
+    if (!data || typeof data.token !== 'string' || !data.token || typeof data.origin !== 'string') return
+    try {
+      if (window.top !== window || new URL(data.origin).origin !== location.origin) return
+    } catch (_) { return }
+    pickerStop()
+    var overlay = document.createElement('div')
+    overlay.setAttribute('data-studio-picker', 'overlay')
+    overlay.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #2f7cf6;background:rgba(47,124,246,0.12);border-radius:2px;box-sizing:border-box;display:none'
+    var label = document.createElement('div')
+    label.setAttribute('data-studio-picker', 'label')
+    label.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;padding:2px 5px;border-radius:3px;background:#1d3f75;color:#fff;font:10px/1.4 monospace;display:none;max-width:320px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'
+    document.documentElement.append(overlay, label)
+    picker = {
+      token: data.token,
+      overlay: overlay,
+      label: label,
+      hover: null,
+      previousCursor: document.documentElement.style.cursor
+    }
+    document.documentElement.style.setProperty('cursor', 'crosshair', 'important')
+    document.addEventListener('mousemove', pickerMove, true)
+    document.addEventListener('click', pickerClick, true)
+    document.addEventListener('keydown', pickerKey, true)
+    window.addEventListener('scroll', pickerRefresh, true)
+    window.addEventListener('resize', pickerRefresh, true)
+  }
+
+  ipc.on('studio-picker:start', function (_event, data) { pickerStart(data) })
+  ipc.on('studio-picker:stop', function () { pickerStop() })
+
   ipc.on('studio-demo:start', function (_event, data) {
     stop()
     if (!data || typeof data.id !== 'string' || !data.id || typeof data.origin !== 'string' || typeof data.documentToken !== 'string') return
