@@ -78,7 +78,7 @@ module.exports = function setupStudioWorkbench () {
     INVALID_ORCHESTRATION: '请检查编排名称、步骤字段和延迟。',
     ORCHESTRATION_NOT_FOUND: '编排不存在或已被删除。',
     UNSUPPORTED_STEP: '当前版本还不能执行滑动、AI 填写或接口请求步骤。',
-    UNSUPPORTED_LOCATOR: '这个步骤没有 CSS 选择器，当前版本还不能执行 XPath-only 步骤。',
+    UNSUPPORTED_LOCATOR: '这个步骤没有可用的 CSS 或 XPath 选择器，请重新拾取控件。',
     INVALID_URL: '跳转步骤的 URL 无效。',
     LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
     ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
