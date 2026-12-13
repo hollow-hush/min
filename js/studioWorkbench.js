@@ -17,6 +17,7 @@ module.exports = function setupStudioWorkbench () {
   const fullAccessSetting = get('studio-settings-full-access')
   const turnLimitInput = get('studio-model-turn-limit')
   const contextBudgetInput = get('studio-model-context-budget')
+  const evidenceThresholdInput = get('studio-evidence-threshold')
   const logSettingsGroup = get('studio-settings-logs')
   const main = get('studio-agent-main')
   const settings = get('studio-settings')
@@ -338,6 +339,21 @@ module.exports = function setupStudioWorkbench () {
     const value = Number(contextBudgetInput.value)
     if (value === -1) return -1
     return Number.isInteger(value) && value >= 8000 && value <= 1000000 ? value : 40000
+  }
+
+  function evidenceThreshold () {
+    const value = Number(evidenceThresholdInput.value)
+    return Number.isInteger(value) && value >= 128 && value <= 4096 ? value : 512
+  }
+
+  function setEvidenceThreshold (value, persist = true) {
+    const next = Number(value)
+    const threshold = Number.isInteger(next) && next >= 128 && next <= 4096 ? next : 512
+    evidenceThresholdInput.value = String(threshold)
+    if (persist) {
+      try { localStorage.setItem('studio-evidence-threshold', String(threshold)) } catch { /* Local storage can be unavailable. */ }
+    }
+    if (!capturePanel.hidden) updateCaptureButtons()
   }
 
   function setContextBudget (value, persist = true) {
@@ -1391,7 +1407,8 @@ module.exports = function setupStudioWorkbench () {
     try {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
-        requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit(), contextBudget: contextBudget() })
+        requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit(), contextBudget: contextBudget(),
+        evidenceThreshold: evidenceThreshold() })
       captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。',
         tools: Array.isArray(result.tools) ? result.tools : [], state: 'completed' }
       if (typeof result.js === 'string' && result.js.trim()) {
@@ -2095,6 +2112,11 @@ module.exports = function setupStudioWorkbench () {
     if (savedContextBudget !== null) setContextBudget(savedContextBudget, false)
   } catch { setContextBudget(40000, false) }
   contextBudgetInput.addEventListener('change', () => setContextBudget(contextBudgetInput.value))
+  try {
+    const savedEvidenceThreshold = localStorage.getItem('studio-evidence-threshold')
+    if (savedEvidenceThreshold !== null) setEvidenceThreshold(savedEvidenceThreshold, false)
+  } catch { setEvidenceThreshold(512, false) }
+  evidenceThresholdInput.addEventListener('change', () => setEvidenceThreshold(evidenceThresholdInput.value))
   const savedLogLevel = (() => { try { return localStorage.getItem('studio-log-level') } catch { return null } })()
   if (['debug', 'info', 'warn', 'error'].includes(savedLogLevel)) {
     get('studio-log-level').value = savedLogLevel
@@ -3026,7 +3048,7 @@ module.exports = function setupStudioWorkbench () {
       await bindActivePage({ reset: true })
       await refreshSchedules()
       await refreshDatasets()
-      status.textContent = '当前页面已就绪'
+      status.textContent = '页面已绑定'
       status.dataset.state = 'READY'
       panel.dataset.state = 'READY'
       get('studio-activity-note').textContent = ''
@@ -3048,6 +3070,7 @@ module.exports = function setupStudioWorkbench () {
     const snapshot = await invoke('start-run', {
       contextRef: selection.contextRef, goal: goal.value, mode: modelSelect.value ? 'execute' : 'analyze',
       recordNetwork: get('studio-agent-record-network').checked, fullAccess: fullAccessEnabled(), history, maxTurns,
+      evidenceThreshold: evidenceThreshold(),
       ...(draft && { requestDraft: { id: draft.id, revision: draft.revision } }),
       ...(modelSelect.value ? { modelId: modelSelect.value } : {})
     })

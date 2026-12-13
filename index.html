@@ -434,6 +434,9 @@
                 <label for="studio-model-context-budget">接口请求分析上下文预算（字符）</label>
                 <input id="studio-model-context-budget" type="number" min="-1" max="1000000" step="1000" value="40000" inputmode="numeric" />
                 <p class="studio-note">限制请求分析对话中累计工具结果和消息的字符量，可填 8000–1000000；填 -1 表示不限制。它不是轮次上限。</p>
+                <label for="studio-evidence-threshold">证据内联阈值（字符）</label>
+                <input id="studio-evidence-threshold" type="number" min="128" max="4096" step="64" value="512" inputmode="numeric" />
+                <p class="studio-note">请求/页面证据中超过该长度的值会变成 $ref，模型需要时用 evidence_read 读取。</p>
                 <label class="studio-check studio-danger-check"><input id="studio-settings-full-access" type="checkbox" /><span>完全模式：当前 Agent 的所有可用工具直接执行</span></label>
                 <p class="studio-note">包括浏览器跨站操作、数据采集和导出、保存的请求草稿以及只读子 Agent。此设置对手动发起的 Agent 运行生效。</p>
                 <label class="studio-check"><input id="studio-agent-record-network" type="checkbox" /><span>记录本次运行的网络证据</span></label>
