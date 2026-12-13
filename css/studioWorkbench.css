@@ -3154,3 +3154,196 @@ p.studio-note {
   border-color: var(--studio-line);
   background: var(--studio-bg);
 }
+
+
+.studio-orchestration-capture-note {
+  margin: 0;
+  color: var(--studio-muted);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+.studio-capture {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+  padding-bottom: 18px;
+}
+.studio-capture-head {
+  padding-top: 12px;
+}
+.studio-capture-head h2 {
+  margin: 0;
+  color: var(--studio-ink);
+  font-family: var(--studio-sans);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.studio-capture-head p {
+  margin: 5px 0 0;
+  color: var(--studio-muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.studio-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.studio-capture-discard {
+  margin-left: auto;
+  padding: 3px 6px;
+  color: var(--studio-muted);
+  font-size: 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+.studio-capture-discard:not(:disabled):hover {
+  color: var(--studio-danger, #b42318);
+  border-color: var(--studio-line);
+}
+.studio-capture-requests {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.studio-capture-request {
+  display: grid;
+  grid-template-columns: 24px auto minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 7px;
+  color: var(--studio-ink);
+  text-align: left;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+}
+.studio-capture-request:hover,
+.studio-capture-request.selected {
+  border-color: var(--studio-accent);
+  background: var(--studio-bg);
+}
+.studio-capture-request-index {
+  color: var(--studio-accent);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+}
+.studio-capture-request-method {
+  color: var(--studio-ink-soft);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+.studio-capture-request-path {
+  overflow: hidden;
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-capture-request-meta {
+  color: var(--studio-muted);
+  font-size: 8.5px;
+  white-space: nowrap;
+}
+.studio-capture-detail {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 8px;
+}
+.studio-capture-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.studio-capture-detail-head strong {
+  overflow: hidden;
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-capture-detail-head .studio-text-button {
+  flex: none;
+  color: var(--studio-accent);
+  font-size: 9px;
+}
+.studio-capture-curl {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  color: var(--studio-ink-soft);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+  line-height: 1.5;
+  background: var(--studio-bg);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.studio-capture-detail details {
+  min-width: 0;
+}
+.studio-capture-detail summary {
+  color: var(--studio-muted);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.studio-capture-detail details pre {
+  max-height: 180px;
+  margin: 5px 0 0;
+  padding: 7px;
+  overflow: auto;
+  color: var(--studio-ink-soft);
+  font-family: var(--studio-mono);
+  font-size: 8.5px;
+  line-height: 1.45;
+  background: var(--studio-bg);
+  border: 1px solid var(--studio-line);
+  border-radius: 5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.studio-capture-empty {
+  padding: 10px;
+  color: var(--studio-muted);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+  border: 1px dashed var(--studio-line);
+  border-radius: 7px;
+}
+.studio-capture-analysis {
+  display: grid;
+  gap: 3px;
+  padding: 9px;
+  background: var(--studio-bg);
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+}
+.studio-capture-analysis strong {
+  color: var(--studio-ink-soft);
+  font-size: 10px;
+}
+.studio-capture-analysis p {
+  margin: 0;
+  color: var(--studio-muted);
+  font-size: 9.5px;
+  line-height: 1.5;
+}

@@ -303,6 +303,35 @@
           </div>
         </section>
 
+        <section id="studio-capture" class="studio-capture" aria-labelledby="studio-capture-heading" hidden>
+          <div class="studio-settings-top">
+            <button id="studio-capture-back" class="studio-settings-back" type="button">
+              <i class="i carbon:chevron-left" aria-hidden="true"></i><span>返回编排</span>
+            </button>
+            <span class="studio-settings-kicker">接口请求捕获</span>
+          </div>
+          <header class="studio-capture-head">
+            <div>
+              <h2 id="studio-capture-heading">捕获请求</h2>
+              <p>在页面里完成一次操作，停止后选择起点 R1。捕获请求会加密保存，分析结束后丢弃。</p>
+            </div>
+          </header>
+          <p id="studio-capture-status" class="studio-settings-status" role="status" hidden></p>
+          <div class="studio-capture-actions">
+            <button id="studio-capture-start" class="studio-button studio-button-primary" type="button">开始捕获</button>
+            <button id="studio-capture-stop" class="studio-button studio-button-secondary" type="button" hidden>停止捕获</button>
+            <button id="studio-capture-discard" class="studio-capture-discard" type="button" disabled>丢弃捕获</button>
+          </div>
+          <div id="studio-capture-requests" class="studio-capture-requests"></div>
+          <div id="studio-capture-detail" class="studio-capture-detail">
+            <div class="studio-capture-empty">还没有捕获请求。</div>
+          </div>
+          <div class="studio-capture-analysis">
+            <strong>LLM 分析</strong>
+            <p>下一步接入：读取捕获请求链和整页 JS，生成可编辑的请求 JS，并在这里继续对话和试运行。</p>
+          </div>
+        </section>
+
         <section id="studio-settings" class="studio-settings" aria-labelledby="studio-settings-heading" hidden>
           <div class="studio-settings-top">
             <button id="studio-settings-back" class="studio-settings-back" type="button">

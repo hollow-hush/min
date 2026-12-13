@@ -38,6 +38,14 @@ module.exports = function setupStudioWorkbench () {
   const orchestrationSave = get('studio-orchestration-save')
   const orchestrationRun = get('studio-orchestration-run')
   const orchestrationSteps = get('studio-orchestration-steps')
+  const capturePanel = get('studio-capture')
+  const captureBack = get('studio-capture-back')
+  const captureStatus = get('studio-capture-status')
+  const captureStart = get('studio-capture-start')
+  const captureStop = get('studio-capture-stop')
+  const captureDiscard = get('studio-capture-discard')
+  const captureRequests = get('studio-capture-requests')
+  const captureDetail = get('studio-capture-detail')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -81,6 +89,10 @@ module.exports = function setupStudioWorkbench () {
     INVALID_URL: '跳转步骤的 URL 无效。',
     ENCRYPTION_UNAVAILABLE: '本机安全存储不可用，无法加密保存或读取填写值。',
     ORCHESTRATION_DECRYPT_FAILED: '无法解密这组编排的填写值，可能来自其他设备或用户。',
+    CAPTURE_BUSY: '已经有捕获在运行，请先停止。',
+    CAPTURE_NOT_FOUND: '捕获不存在或已过期。',
+    CAPTURE_TOO_LARGE: '捕获内容过大，请缩短操作或减少请求。',
+    CAPTURE_DECRYPT_FAILED: '无法解密捕获内容，可能来自其他设备或用户。',
     LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
     ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
     ELEMENT_AMBIGUOUS: '有多个控件符合录制时的定位条件。',
@@ -192,6 +204,12 @@ module.exports = function setupStudioWorkbench () {
   let orchestrationRunning = false
   let orchestrationView = 'list'
   let pickerTarget = null
+  let captureStep = null
+  let captureId = ''
+  let captureActive = false
+  let captureBusy = false
+  let captureItems = []
+  let captureSelected = ''
   let demo
   let demoChat = false
   let skillDraft
@@ -369,6 +387,7 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function showOrchestration (open, focus = true) {
+    abandonCapture()
     if (open) {
       if (!settings.hidden) showSettings(false, false)
       orchestrationPanel.hidden = false
@@ -585,6 +604,16 @@ module.exports = function setupStudioWorkbench () {
           value => { step.durationMs = Number(value) || 0 }, { min: 1, max: 5000, step: 1 })))
       }
       if (step.kind === 'request') {
+        const captureButton = document.createElement('button')
+        captureButton.type = 'button'
+        captureButton.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'
+        captureButton.textContent = '捕获请求'
+        captureButton.addEventListener('click', () => openCapturePanel(step))
+        grid.append(captureButton)
+        const captureNote = document.createElement('p')
+        captureNote.className = 'studio-orchestration-capture-note'
+        captureNote.textContent = '先捕获 HTTP 请求，下一步再由 LLM 生成请求 JS。'
+        grid.append(captureNote)
         grid.append(orchestrationLabel('请求 JS', orchestrationTextArea(step.source, value => { step.source = value },
           '由接口请求分析生成或手动编辑'), true))
         grid.append(orchestrationLabel('随机最小延迟（ms）', orchestrationInput('number', step.requestDelay?.minMs ?? 0,
@@ -767,7 +796,252 @@ module.exports = function setupStudioWorkbench () {
     if (last) last.scrollIntoView({ block: 'nearest' })
   }
 
+  function abandonCapture () {
+    if (capturePanel.hidden) return
+    capturePanel.hidden = true
+    if (captureActive && captureId) {
+      invoke('stop-orchestration-capture', { captureId }).catch(() => {})
+      captureActive = false
+    }
+  }
+
+  function setCaptureStatus (message, kind = '') {
+    captureStatus.textContent = message
+    captureStatus.hidden = !message
+    captureStatus.dataset.tone = kind
+  }
+
+  function updateCaptureButtons () {
+    captureStart.disabled = captureBusy || captureActive || !selection
+    captureStop.disabled = captureBusy || !captureActive
+    captureDiscard.disabled = captureBusy || captureActive || !captureId
+    captureStart.hidden = captureActive
+    captureStop.hidden = !captureActive
+    captureBack.disabled = captureBusy
+  }
+
+  function capturePath (value) {
+    try {
+      const url = new URL(value)
+      return url.pathname + url.search
+    } catch { return value }
+  }
+
+  function captureBodyText (body) {
+    if (!body) return ''
+    if (typeof body === 'string') return body
+    if (typeof body.text === 'string') {
+      try { return JSON.stringify(JSON.parse(body.text), null, 2) } catch { return body.text }
+    }
+    return body.state || ''
+  }
+
+  function captureDetails (title, content) {
+    const details = document.createElement('details')
+    const summary = document.createElement('summary')
+    summary.textContent = title
+    const pre = document.createElement('pre')
+    pre.textContent = content
+    details.append(summary, pre)
+    return details
+  }
+
+  function renderCaptureDetail (request) {
+    captureDetail.replaceChildren()
+    if (!request) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-capture-empty'
+      empty.textContent = '选择一个请求查看详情。'
+      captureDetail.append(empty)
+      return
+    }
+    const head = document.createElement('div')
+    head.className = 'studio-capture-detail-head'
+    const title = document.createElement('strong')
+    title.textContent = request.method + ' ' + capturePath(request.url)
+    const copy = document.createElement('button')
+    copy.type = 'button'
+    copy.className = 'studio-text-button'
+    copy.textContent = '复制 curl'
+    copy.addEventListener('click', () => {
+      void navigator.clipboard.writeText(request.curl || '').then(() => setCaptureStatus('已复制 curl。', 'success'),
+        () => setCaptureStatus('复制失败，请手动选择。', 'error'))
+    })
+    head.append(title, copy)
+    const curl = document.createElement('pre')
+    curl.className = 'studio-capture-curl'
+    curl.textContent = request.curl || '没有生成 curl。'
+    captureDetail.append(head, curl)
+    if (request.requestHeaders) captureDetail.append(captureDetails('请求头', JSON.stringify(request.requestHeaders, null, 2)))
+    if (request.requestBody) captureDetail.append(captureDetails('请求体', captureBodyText(request.requestBody)))
+    if (request.responseHeaders || request.responseBody) {
+      captureDetail.append(captureDetails('响应头', JSON.stringify(request.responseHeaders || {}, null, 2)))
+      captureDetail.append(captureDetails('响应体', captureBodyText(request.responseBody)))
+    }
+  }
+
+  function renderCaptureRequests () {
+    captureRequests.replaceChildren()
+    if (!captureItems.length) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-capture-empty'
+      empty.textContent = '还没有捕获请求。'
+      captureRequests.append(empty)
+      renderCaptureDetail(null)
+      return
+    }
+    if (!captureItems.some(item => item.id === captureSelected)) captureSelected = captureItems[0].id
+    captureItems.forEach((request, index) => {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'studio-capture-request' + (request.id === captureSelected ? ' selected' : '')
+      const number = document.createElement('span')
+      number.className = 'studio-capture-request-index'
+      number.textContent = 'R' + (index + 1)
+      const method = document.createElement('span')
+      method.className = 'studio-capture-request-method'
+      method.textContent = request.method
+      const path = document.createElement('span')
+      path.className = 'studio-capture-request-path'
+      path.textContent = capturePath(request.url)
+      const meta = document.createElement('span')
+      meta.className = 'studio-capture-request-meta'
+      meta.textContent = [request.status, request.resourceType].filter(Boolean).join(' · ')
+      row.append(number, method, path, meta)
+      row.addEventListener('click', () => {
+        captureSelected = request.id
+        renderCaptureRequests()
+      })
+      captureRequests.append(row)
+    })
+    renderCaptureDetail(captureItems.find(item => item.id === captureSelected))
+  }
+
+  async function loadOrchestrationCapture () {
+    if (!selection || !captureStep || captureBusy) return
+    captureBusy = true
+    updateCaptureButtons()
+    setCaptureStatus('正在读取已保存捕获…')
+    try {
+      const result = await invoke('latest-orchestration-capture', { contextRef: selection.contextRef, stepId: captureStep.id,
+        ...(orchestration.id && { orchestrationId: orchestration.id }) })
+      if (result) {
+        captureId = result.captureId
+        captureItems = result.requests || []
+        captureSelected = captureItems[0]?.id || ''
+        setCaptureStatus('已保存捕获 · ' + captureItems.length + ' 个请求。', 'success')
+        renderCaptureRequests()
+      } else {
+        captureId = ''
+        captureItems = []
+        captureSelected = ''
+        setCaptureStatus('还没有捕获。点击“开始捕获”。')
+        renderCaptureRequests()
+      }
+    } catch (error) {
+      setCaptureStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      captureBusy = false
+      updateCaptureButtons()
+    }
+  }
+
+  function openCapturePanel (step) {
+    if (!selection || !step) return
+    captureStep = step
+    captureId = ''
+    captureActive = false
+    captureBusy = false
+    captureItems = []
+    captureSelected = ''
+    orchestrationPanel.hidden = true
+    capturePanel.hidden = false
+    capturePanel.scrollTop = 0
+    renderCaptureRequests()
+    setCaptureStatus('')
+    updateCaptureButtons()
+    loadOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error'))
+  }
+
+  async function closeCapturePanel () {
+    if (captureActive && captureId) {
+      try { await stopOrchestrationCapture(false) } catch { return }
+    }
+    capturePanel.hidden = true
+    orchestrationPanel.hidden = false
+    orchestrationPanel.scrollTop = 0
+    renderOrchestrationSteps()
+  }
+
+  async function startOrchestrationCapture () {
+    if (!selection || !captureStep || captureBusy || captureActive) return
+    captureBusy = true
+    updateCaptureButtons()
+    setCaptureStatus('正在启动捕获…')
+    try {
+      const result = await invoke('start-orchestration-capture', { contextRef: selection.contextRef, stepId: captureStep.id,
+        ...(orchestration.id && { orchestrationId: orchestration.id }) })
+      captureId = result.captureId
+      captureActive = true
+      captureItems = []
+      captureSelected = ''
+      renderCaptureRequests()
+      setCaptureStatus('捕获中：在页面完成操作，然后点击“停止捕获”。')
+    } catch (error) {
+      setCaptureStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      captureBusy = false
+      updateCaptureButtons()
+    }
+  }
+
+  async function stopOrchestrationCapture (resetBusy = true) {
+    if (!captureId || !captureActive) return
+    if (resetBusy) {
+      captureBusy = true
+      updateCaptureButtons()
+    }
+    setCaptureStatus('正在停止捕获…')
+    try {
+      const result = await invoke('stop-orchestration-capture', { captureId })
+      captureActive = false
+      captureItems = result.requests || []
+      captureSelected = captureItems[0]?.id || ''
+      setCaptureStatus(captureItems.length ? '已捕获 ' + captureItems.length + ' 个请求。' : '没有捕获到请求。',
+        captureItems.length ? 'success' : '')
+      renderCaptureRequests()
+    } catch (error) {
+      setCaptureStatus(errors[error.message] || error.message, 'error')
+      throw error
+    } finally {
+      if (resetBusy) {
+        captureBusy = false
+        updateCaptureButtons()
+      }
+    }
+  }
+
+  async function discardOrchestrationCapture () {
+    if (!captureId || captureBusy || captureActive) return
+    captureBusy = true
+    updateCaptureButtons()
+    try {
+      await invoke('discard-orchestration-capture', { contextRef: selection.contextRef, captureId })
+      captureId = ''
+      captureItems = []
+      captureSelected = ''
+      renderCaptureRequests()
+      setCaptureStatus('已丢弃捕获。')
+    } catch (error) {
+      setCaptureStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      captureBusy = false
+      updateCaptureButtons()
+    }
+  }
+
   function show (open) {
+    abandonCapture()
     if (!orchestrationPanel.hidden) showOrchestration(false, false)
     if (!settings.hidden) showSettings(false, false)
     panel.hidden = !open
@@ -1369,6 +1643,10 @@ module.exports = function setupStudioWorkbench () {
   settingsBack.addEventListener('click', () => showSettings(false))
   orchestrationOpen.addEventListener('click', () => showOrchestration(true))
   orchestrationBack.addEventListener('click', () => showOrchestration(false))
+  captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureStop.addEventListener('click', () => { stopOrchestrationCapture().catch(() => {}) })
+  captureDiscard.addEventListener('click', () => { discardOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   orchestrationNew.addEventListener('click', () => newOrchestration())
   orchestrationToList.addEventListener('click', () => showOrchestrationListView())
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
