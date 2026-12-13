@@ -2905,6 +2905,9 @@ p.studio-note {
   font-size: 10.5px;
   line-height: 1.45;
 }
+.studio-orchestration-grid textarea.masked {
+  -webkit-text-security: disc;
+}
 .studio-orchestration-pick {
   grid-column: 1 / -1;
   justify-self: start;

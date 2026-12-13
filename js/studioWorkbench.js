@@ -79,6 +79,8 @@ module.exports = function setupStudioWorkbench () {
     UNSUPPORTED_STEP: '当前版本还不能执行滑动、AI 填写或接口请求步骤。',
     UNSUPPORTED_LOCATOR: '这个步骤没有可用的 CSS 或 XPath 选择器，请重新拾取控件。',
     INVALID_URL: '跳转步骤的 URL 无效。',
+    ENCRYPTION_UNAVAILABLE: '本机安全存储不可用，无法加密保存或读取填写值。',
+    ORCHESTRATION_DECRYPT_FAILED: '无法解密这组编排的填写值，可能来自其他设备或用户。',
     LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
     ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
     ELEMENT_AMBIGUOUS: '有多个控件符合录制时的定位条件。',
@@ -550,13 +552,18 @@ module.exports = function setupStudioWorkbench () {
           grid.append(orchestrationLabel('AI 提示', orchestrationTextArea(step.prompt, value => { step.prompt = value },
             '说明希望 AI 填写的文本'), true))
         } else {
-          grid.append(orchestrationLabel('填写内容', orchestrationTextArea(step.value, value => { step.value = value }), true))
+          const valueArea = orchestrationTextArea(step.value, value => { step.value = value })
+          if (step.sensitive) valueArea.classList.add('masked')
+          grid.append(orchestrationLabel('填写内容', valueArea, true))
           const sensitive = document.createElement('label')
           const checkbox = document.createElement('input')
           checkbox.type = 'checkbox'
           checkbox.checked = step.sensitive === true
-          checkbox.addEventListener('change', () => { step.sensitive = checkbox.checked })
-          sensitive.append(checkbox, document.createTextNode(' 敏感内容'))
+          checkbox.addEventListener('change', () => {
+            step.sensitive = checkbox.checked
+            renderOrchestrationSteps()
+          })
+          sensitive.append(checkbox, document.createTextNode(' 敏感内容（界面掩码；所有填写值保存时加密）'))
           grid.append(sensitive)
         }
       }

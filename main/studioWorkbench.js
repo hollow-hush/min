@@ -14,7 +14,8 @@ const studioCommandErrors = new Set([
   'CRAWL_READ_FAILED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
   'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE',
   'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE',
-  'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND', 'UNSUPPORTED_STEP', 'UNSUPPORTED_LOCATOR'
+  'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND', 'UNSUPPORTED_STEP', 'UNSUPPORTED_LOCATOR',
+  'ENCRYPTION_UNAVAILABLE', 'ORCHESTRATION_DECRYPT_FAILED'
 ])
 let studioService
 const pickerShells = new Map()
@@ -36,6 +37,7 @@ function studioGetService () {
       filename: path.join(app.getPath('userData'), 'studio-runs.sqlite'),
       tabs: module.exports.studioBrowserTabs,
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
+      secrets: electron.safeStorage,
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
       skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
       datasets: new DatasetStore(path.join(app.getPath('userData'), 'studio-datasets.sqlite')),
