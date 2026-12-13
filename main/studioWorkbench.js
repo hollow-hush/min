@@ -178,6 +178,7 @@ const studioHandlers = {
   'workbench:reset-prompt': 'resetPrompt',
   'workbench:reset-all-prompts': 'resetAllPrompts',
   'workbench:start-orchestration-capture': 'startOrchestrationCapture',
+  'workbench:orchestration-capture-snapshot': 'orchestrationCaptureSnapshot',
   'workbench:stop-orchestration-capture': 'stopOrchestrationCapture',
   'workbench:latest-orchestration-capture': 'latestOrchestrationCapture',
   'workbench:discard-orchestration-capture': 'discardOrchestrationCapture',

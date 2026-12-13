@@ -47,6 +47,12 @@ module.exports = function setupStudioWorkbench () {
   const captureStop = get('studio-capture-stop')
   const captureDiscard = get('studio-capture-discard')
   const captureRequests = get('studio-capture-requests')
+  const captureSearch = get('studio-capture-search')
+  const captureTypeFilter = get('studio-capture-type-filter')
+  const captureStatusFilter = get('studio-capture-status-filter')
+  const captureSelectAll = get('studio-capture-select-all')
+  const captureSelectNone = get('studio-capture-select-none')
+  const captureSelection = get('studio-capture-selection')
   const captureAllCurl = get('studio-capture-all-curl')
   const captureAllCurlText = get('studio-capture-all-curl-text')
   const captureDetail = get('studio-capture-detail')
@@ -226,6 +232,9 @@ module.exports = function setupStudioWorkbench () {
   let captureSelected = ''
   let captureCurlAll = ''
   let captureExcludedStatic = 0
+  let captureSelectedSet = new Set()
+  let capturePollTimer = null
+  let capturePollBusy = false
   let captureMessages = []
   let captureGenerated = ''
   let captureAnalyzing = false
@@ -882,6 +891,7 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function abandonCapture () {
+    stopCapturePolling()
     if (capturePanel.hidden) return
     capturePanel.hidden = true
     if (captureActive && captureId) {
@@ -903,7 +913,9 @@ module.exports = function setupStudioWorkbench () {
     captureStart.hidden = captureActive
     captureStop.hidden = !captureActive
     captureBack.disabled = captureBusy
-    captureAnalyze.disabled = captureBusy || captureAnalyzing || !captureId || !captureItems.length || !modelSelect.value
+    captureSelectAll.disabled = captureBusy || captureActive || !captureItems.length
+    captureSelectNone.disabled = captureBusy || captureActive || !captureItems.length
+    captureAnalyze.disabled = captureBusy || captureAnalyzing || !captureId || !captureItems.length || !captureSelectedSet.size || !modelSelect.value
     captureAnalyze.textContent = captureAnalyzing ? '分析中…' : '分析'
     captureApply.disabled = captureAnalyzing || !captureGenerated
     captureQuestion.disabled = captureAnalyzing
@@ -960,6 +972,13 @@ module.exports = function setupStudioWorkbench () {
         () => setCaptureStatus('复制失败，请手动选择。', 'error'))
     })
     head.append(title, copy)
+    if (captureActive && !request.curl) {
+      const live = document.createElement('div')
+      live.className = 'studio-capture-empty'
+      live.textContent = '捕获中，停止后可查看请求详情和 curl。'
+      captureDetail.append(live)
+      return
+    }
     const curl = document.createElement('pre')
     curl.className = 'studio-capture-curl'
     curl.textContent = request.curl || '没有生成 curl。'
@@ -972,23 +991,74 @@ module.exports = function setupStudioWorkbench () {
     }
   }
 
+  function captureFilteredItems () {
+    const query = captureSearch.value.trim().toLowerCase()
+    const type = captureTypeFilter.value
+    const status = captureStatusFilter.value
+    return captureItems.filter(request => {
+      if (query && ![request.method, request.url, request.status, request.resourceType].filter(Boolean).join(' ').toLowerCase().includes(query)) return false
+      if (type && (type === 'Other' ? ['XHR', 'Fetch', 'Document'].includes(request.resourceType) : request.resourceType !== type)) return false
+      if (status) {
+        const code = Number(request.status)
+        if (status === 'success' && !(code >= 200 && code < 300)) return false
+        if (status === 'redirect' && !(code >= 300 && code < 400)) return false
+        if (status === 'client' && !(code >= 400 && code < 500)) return false
+        if (status === 'server' && !(code >= 500 && code < 600)) return false
+        if (status === 'failed' && code >= 200 && code < 600) return false
+      }
+      return true
+    })
+  }
+
+  function renderCaptureSelection () {
+    captureSelection.textContent = captureActive
+      ? '捕获中，停止后勾选要交给 LLM 分析的请求。'
+      : '已选 ' + captureSelectedSet.size + ' / ' + captureItems.length + ' 个请求用于 LLM 分析。'
+  }
+
   function renderCaptureRequests () {
     captureAllCurl.hidden = !captureCurlAll
     captureAllCurlText.textContent = captureCurlAll || ''
     captureRequests.replaceChildren()
+    const visible = captureFilteredItems()
     if (!captureItems.length) {
       const empty = document.createElement('div')
       empty.className = 'studio-capture-empty'
       empty.textContent = '还没有捕获请求。'
       captureRequests.append(empty)
       renderCaptureDetail(null)
+      renderCaptureSelection()
+      updateCaptureButtons()
       return
     }
-    if (!captureItems.some(item => item.id === captureSelected)) captureSelected = captureItems[0].id
-    captureItems.forEach((request, index) => {
-      const row = document.createElement('button')
-      row.type = 'button'
+    if (!visible.length) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-capture-empty'
+      empty.textContent = '没有匹配当前筛选条件的请求。'
+      captureRequests.append(empty)
+      renderCaptureDetail(null)
+      renderCaptureSelection()
+      updateCaptureButtons()
+      return
+    }
+    if (!visible.some(item => item.id === captureSelected)) captureSelected = visible[0].id
+    visible.forEach((request, index) => {
+      const row = document.createElement('div')
       row.className = 'studio-capture-request' + (request.id === captureSelected ? ' selected' : '')
+      row.tabIndex = 0
+      row.setAttribute('role', 'button')
+      const checkbox = document.createElement('input')
+      checkbox.type = 'checkbox'
+      checkbox.disabled = captureActive
+      checkbox.checked = captureSelectedSet.has(request.id)
+      checkbox.title = '选中后交给 LLM 分析'
+      checkbox.addEventListener('click', event => event.stopPropagation())
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) captureSelectedSet.add(request.id)
+        else captureSelectedSet.delete(request.id)
+        renderCaptureSelection()
+        updateCaptureButtons()
+      })
       const number = document.createElement('span')
       number.className = 'studio-capture-request-index'
       number.textContent = 'R' + (index + 1)
@@ -1001,15 +1071,44 @@ module.exports = function setupStudioWorkbench () {
       const meta = document.createElement('span')
       meta.className = 'studio-capture-request-meta'
       meta.textContent = [request.status, request.resourceType].filter(Boolean).join(' · ')
-      row.append(number, method, path, meta)
-      row.addEventListener('click', () => {
+      row.append(checkbox, number, method, path, meta)
+      const select = () => {
         captureSelected = request.id
         renderCaptureRequests()
-      })
+      }
+      row.addEventListener('click', select)
+      row.addEventListener('keydown', event => { if (event.key === 'Enter') select() })
       captureRequests.append(row)
     })
     renderCaptureDetail(captureItems.find(item => item.id === captureSelected))
+    renderCaptureSelection()
     updateCaptureButtons()
+  }
+
+  function stopCapturePolling () {
+    if (capturePollTimer) clearInterval(capturePollTimer)
+    capturePollTimer = null
+    capturePollBusy = false
+  }
+
+  function startCapturePolling () {
+    stopCapturePolling()
+    const poll = async () => {
+      if (!captureActive || !captureId || capturePollBusy) return
+      capturePollBusy = true
+      try {
+        const snapshot = await invoke('orchestration-capture-snapshot', { captureId })
+        if (!captureActive || !snapshot) return
+        captureItems = snapshot.requests || []
+        captureExcludedStatic = Number(snapshot.excludedStatic) || 0
+        renderCaptureRequests()
+        setCaptureStatus('捕获中 · ' + captureItems.length + ' 个请求' +
+          (captureExcludedStatic ? '，过滤 ' + captureExcludedStatic + ' 个静态资源' : '') + '。')
+      } catch { /* Keep the last snapshot while the page is changing. */ }
+      finally { capturePollBusy = false }
+    }
+    capturePollTimer = setInterval(poll, 600)
+    void poll()
   }
 
   async function loadOrchestrationCapture () {
@@ -1024,6 +1123,7 @@ module.exports = function setupStudioWorkbench () {
         captureId = result.captureId
         captureItems = result.requests || []
         captureSelected = captureItems[0]?.id || ''
+        captureSelectedSet = new Set(captureItems.map(item => item.id))
         captureCurlAll = result.curlAll || ''
         captureExcludedStatic = Number(result.excludedStatic) || 0
         setCaptureStatus('已保存捕获 · ' + captureItems.length + ' 个请求' +
@@ -1051,9 +1151,11 @@ module.exports = function setupStudioWorkbench () {
     captureStep = step
     captureId = ''
     captureActive = false
+    stopCapturePolling()
     captureBusy = false
     captureItems = []
     captureSelected = ''
+    captureSelectedSet = new Set()
     captureCurlAll = ''
     captureExcludedStatic = 0
     captureMessages = []
@@ -1093,6 +1195,7 @@ module.exports = function setupStudioWorkbench () {
       captureActive = true
       captureItems = []
       captureSelected = ''
+      captureSelectedSet = new Set()
       captureCurlAll = ''
       captureExcludedStatic = 0
       captureGenerated = ''
@@ -1100,6 +1203,7 @@ module.exports = function setupStudioWorkbench () {
       captureJsBox.hidden = true
       renderCaptureRequests()
       setCaptureStatus('捕获中：在页面完成操作，然后点击“停止捕获”。')
+      startCapturePolling()
     } catch (error) {
       setCaptureStatus(errors[error.message] || error.message, 'error')
     } finally {
@@ -1110,6 +1214,7 @@ module.exports = function setupStudioWorkbench () {
 
   async function stopOrchestrationCapture (resetBusy = true) {
     if (!captureId || !captureActive) return
+    stopCapturePolling()
     if (resetBusy) {
       captureBusy = true
       updateCaptureButtons()
@@ -1120,6 +1225,7 @@ module.exports = function setupStudioWorkbench () {
       captureActive = false
       captureItems = result.requests || []
       captureSelected = captureItems[0]?.id || ''
+      captureSelectedSet = new Set(captureItems.map(item => item.id))
       captureCurlAll = result.curlAll || ''
       captureExcludedStatic = Number(result.excludedStatic) || 0
       setCaptureStatus(captureItems.length ? '已捕获 ' + captureItems.length + ' 个请求' +
@@ -1128,6 +1234,7 @@ module.exports = function setupStudioWorkbench () {
       renderCaptureRequests()
     } catch (error) {
       setCaptureStatus(errors[error.message] || error.message, 'error')
+      if (captureActive) startCapturePolling()
       throw error
     } finally {
       if (resetBusy) {
@@ -1139,6 +1246,7 @@ module.exports = function setupStudioWorkbench () {
 
   async function discardOrchestrationCapture () {
     if (!captureId || captureBusy || captureActive) return
+    stopCapturePolling()
     captureBusy = true
     updateCaptureButtons()
     try {
@@ -1146,6 +1254,7 @@ module.exports = function setupStudioWorkbench () {
       captureId = ''
       captureItems = []
       captureSelected = ''
+      captureSelectedSet = new Set()
       captureCurlAll = ''
       captureExcludedStatic = 0
       captureGenerated = ''
@@ -1185,6 +1294,7 @@ module.exports = function setupStudioWorkbench () {
 
   async function runCaptureAnalysis () {
     if (!selection || !captureId || !captureItems.length || captureAnalyzing) return
+    if (!captureSelectedSet.size) { setCaptureStatus('请先勾选要分析的请求。', 'error'); return }
     if (!modelSelect.value) { setCaptureStatus('请先在设置或 Agent 工具栏选择模型。', 'error'); return }
     const question = captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
     const history = captureMessages.slice(-10).map(message => ({ role: message.role, text: message.text }))
@@ -1201,7 +1311,8 @@ module.exports = function setupStudioWorkbench () {
     }, 1000)
     try {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
-        modelId: modelSelect.value, question, history, selectedRequestId: captureSelected })
+        modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
+        requestIds: [...captureSelectedSet] })
       captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。' }
       if (typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
@@ -1848,6 +1959,17 @@ module.exports = function setupStudioWorkbench () {
   captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureStop.addEventListener('click', () => { stopOrchestrationCapture().catch(() => {}) })
   captureDiscard.addEventListener('click', () => { discardOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureSearch.addEventListener('input', () => renderCaptureRequests())
+  captureTypeFilter.addEventListener('change', () => renderCaptureRequests())
+  captureStatusFilter.addEventListener('change', () => renderCaptureRequests())
+  captureSelectAll.addEventListener('click', () => {
+    for (const request of captureFilteredItems()) captureSelectedSet.add(request.id)
+    renderCaptureRequests()
+  })
+  captureSelectNone.addEventListener('click', () => {
+    captureSelectedSet.clear()
+    renderCaptureRequests()
+  })
   captureAnalyze.addEventListener('click', () => { runCaptureAnalysis().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureApply.addEventListener('click', applyCaptureJs)
   orchestrationNew.addEventListener('click', () => newOrchestration())

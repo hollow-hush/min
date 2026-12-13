@@ -323,6 +323,27 @@
             <button id="studio-capture-discard" class="studio-capture-discard" type="button" disabled>丢弃捕获</button>
           </div>
           <div id="studio-capture-requests" class="studio-capture-requests"></div>
+          <div class="studio-capture-toolbar">
+            <input id="studio-capture-search" type="search" placeholder="筛选 URL、方法或状态" />
+            <select id="studio-capture-type-filter">
+              <option value="">全部类型</option>
+              <option value="XHR">XHR</option>
+              <option value="Fetch">Fetch</option>
+              <option value="Document">Document</option>
+              <option value="Other">Other</option>
+            </select>
+            <select id="studio-capture-status-filter">
+              <option value="">全部状态</option>
+              <option value="success">2xx</option>
+              <option value="redirect">3xx</option>
+              <option value="client">4xx</option>
+              <option value="server">5xx</option>
+              <option value="failed">失败</option>
+            </select>
+            <button id="studio-capture-select-all" class="studio-text-button" type="button">全选</button>
+            <button id="studio-capture-select-none" class="studio-text-button" type="button">清空</button>
+          </div>
+          <p id="studio-capture-selection" class="studio-capture-selection"></p>
           <details id="studio-capture-all-curl" class="studio-capture-all-curl" hidden>
             <summary>全部 curl</summary>
             <pre id="studio-capture-all-curl-text"></pre>
