@@ -3584,3 +3584,40 @@ p.studio-note {
 .studio-capture-request.selected {
   border-color: var(--studio-accent);
 }
+
+
+.studio-capture-tool-trace {
+  margin-top: 2px;
+  color: var(--studio-muted);
+  font-size: 9px;
+}
+.studio-capture-tool-trace summary {
+  cursor: pointer;
+  color: var(--studio-accent);
+  font-size: 9px;
+}
+.studio-capture-tool-trace ol {
+  display: grid;
+  gap: 2px;
+  margin: 5px 0 0;
+  padding: 0 0 0 16px;
+}
+.studio-capture-tool-trace li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+}
+.studio-capture-tool-trace code {
+  flex: none;
+  color: var(--studio-ink-soft);
+  font-family: var(--studio-mono);
+  font-size: 8.5px;
+}
+.studio-capture-tool-trace li span {
+  overflow: hidden;
+  color: var(--studio-muted);
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

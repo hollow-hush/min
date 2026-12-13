@@ -339,6 +339,7 @@ module.exports = function setupStudioWorkbench () {
     if (persist) {
       try { localStorage.setItem('studio-model-turn-limit', String(limit)) } catch { /* Local storage can be unavailable. */ }
     }
+    if (!capturePanel.hidden) updateCaptureButtons()
   }
 
   function logUi (level, event, detail) {
@@ -919,8 +920,9 @@ module.exports = function setupStudioWorkbench () {
     captureAnalyze.textContent = captureAnalyzing ? '分析中…' : '分析'
     captureApply.disabled = captureAnalyzing || !captureGenerated
     captureQuestion.disabled = captureAnalyzing
+    const limit = modelTurnLimit()
     captureModelLabel.textContent = modelSelect.value
-      ? (modelSelect.selectedOptions[0]?.textContent || '当前模型')
+      ? (modelSelect.selectedOptions[0]?.textContent || '当前模型') + ' · ' + (limit === -1 ? '轮次不限' : limit + ' 轮')
       : '未选择模型'
   }
 
@@ -1280,14 +1282,70 @@ module.exports = function setupStudioWorkbench () {
       return
     }
     for (const message of captureMessages) {
+      if (message.role === 'user') {
+        const row = document.createElement('div')
+        row.className = 'studio-message studio-message-user'
+        const role = document.createElement('span')
+        role.className = 'studio-message-role'
+        role.textContent = '你'
+        const bubble = document.createElement('div')
+        bubble.className = 'studio-message-bubble'
+        bubble.textContent = message.text
+        row.append(role, bubble)
+        captureThread.append(row)
+        continue
+      }
+      const row = document.createElement('div')
+      row.className = 'studio-message studio-message-agent'
+      const avatar = document.createElement('span')
+      avatar.className = 'studio-message-avatar'
+      avatar.setAttribute('aria-hidden', 'true')
+      const icon = document.createElement('i')
+      icon.className = 'i carbon:bot'
+      avatar.append(icon)
+      const content = document.createElement('div')
+      content.className = 'studio-message-content'
+      const meta = document.createElement('div')
+      meta.className = 'studio-message-meta'
+      const name = document.createElement('span')
+      name.textContent = 'Studio Agent'
+      const state = document.createElement('span')
+      state.className = 'studio-message-state'
+      state.dataset.state = message.pending ? 'RUNNING' : message.state === 'failed' ? 'FAILED' : 'SUCCEEDED'
+      state.textContent = message.pending ? '分析中' : message.state === 'failed' ? '失败' : '完成'
+      meta.append(name, state)
       const bubble = document.createElement('div')
-      bubble.className = 'studio-capture-message ' + message.role + (message.pending ? ' pending' : '')
-      const role = document.createElement('strong')
-      role.textContent = message.role === 'user' ? '你' : '助手'
-      const text = document.createElement('div')
-      text.textContent = message.text
-      bubble.append(role, text)
-      captureThread.append(bubble)
+      bubble.className = 'studio-message-bubble'
+      if (message.pending) {
+        const typing = document.createElement('span')
+        typing.className = 'studio-typing'
+        typing.textContent = '正在分析'
+        bubble.append(typing)
+      } else if (message.role === 'assistant') {
+        bubble.append(renderMarkdown(message.text))
+      } else bubble.textContent = message.text
+      content.append(meta, bubble)
+      if (Array.isArray(message.tools) && message.tools.length) {
+        const details = document.createElement('details')
+        details.className = 'studio-capture-tool-trace'
+        const summary = document.createElement('summary')
+        summary.textContent = '工具调用 (' + message.tools.length + ')'
+        const list = document.createElement('ol')
+        for (const tool of message.tools) {
+          const item = document.createElement('li')
+          const label = document.createElement('code')
+          label.textContent = tool.name
+          const note = document.createElement('span')
+          note.textContent = tool.summary || (tool.ok ? 'ok' : 'failed')
+          item.append(label, note)
+          item.title = JSON.stringify(tool.args || {})
+          list.append(item)
+        }
+        details.append(summary, list)
+        content.append(details)
+      }
+      row.append(avatar, content)
+      captureThread.append(row)
     }
     captureThread.scrollTop = captureThread.scrollHeight
   }
@@ -1313,7 +1371,8 @@ module.exports = function setupStudioWorkbench () {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
         requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit() })
-      captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。' }
+      captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。',
+        tools: Array.isArray(result.tools) ? result.tools : [], state: 'completed' }
       if (typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
         captureJs.value = result.js
@@ -1324,7 +1383,7 @@ module.exports = function setupStudioWorkbench () {
       }
       renderCaptureThread()
     } catch (error) {
-      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message) }
+      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message), state: 'failed' }
       renderCaptureThread()
       setCaptureStatus(errors[error.message] || error.message, 'error')
     } finally {
