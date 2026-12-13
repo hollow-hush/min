@@ -1312,7 +1312,7 @@ module.exports = function setupStudioWorkbench () {
     try {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
-        requestIds: [...captureSelectedSet] })
+        requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit() })
       captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。' }
       if (typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
