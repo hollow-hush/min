@@ -21,6 +21,8 @@ module.exports = function setupStudioWorkbench () {
   const settings = get('studio-settings')
   const settingsButton = get('studio-open-settings')
   const settingsBack = get('studio-settings-back')
+  const promptList = get('studio-prompt-list')
+  const promptsResetAll = get('studio-prompts-reset-all')
   const settingsStatus = get('studio-settings-status')
   const orchestrationPanel = get('studio-orchestration')
   const orchestrationOpen = get('studio-orchestration-open')
@@ -45,7 +47,16 @@ module.exports = function setupStudioWorkbench () {
   const captureStop = get('studio-capture-stop')
   const captureDiscard = get('studio-capture-discard')
   const captureRequests = get('studio-capture-requests')
+  const captureAllCurl = get('studio-capture-all-curl')
+  const captureAllCurlText = get('studio-capture-all-curl-text')
   const captureDetail = get('studio-capture-detail')
+  const captureModelLabel = get('studio-capture-model-label')
+  const captureThread = get('studio-capture-thread')
+  const captureQuestion = get('studio-capture-question')
+  const captureAnalyze = get('studio-capture-analyze')
+  const captureApply = get('studio-capture-apply')
+  const captureJsBox = get('studio-capture-js-box')
+  const captureJs = get('studio-capture-js')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -93,6 +104,8 @@ module.exports = function setupStudioWorkbench () {
     CAPTURE_NOT_FOUND: '捕获不存在或已过期。',
     CAPTURE_TOO_LARGE: '捕获内容过大，请缩短操作或减少请求。',
     CAPTURE_DECRYPT_FAILED: '无法解密捕获内容，可能来自其他设备或用户。',
+    PROMPT_NOT_FOUND: '提示词不存在。',
+    INVALID_PROMPT: '提示词不能为空，且长度不能超过 24000 字符。',
     LOCATOR_MISMATCH: '目标控件与录制时的类型或名称不一致。',
     ELEMENT_NOT_FOUND: '没有找到录制时操作的控件。',
     ELEMENT_AMBIGUOUS: '有多个控件符合录制时的定位条件。',
@@ -210,6 +223,11 @@ module.exports = function setupStudioWorkbench () {
   let captureBusy = false
   let captureItems = []
   let captureSelected = ''
+  let captureCurlAll = ''
+  let captureExcludedStatic = 0
+  let captureMessages = []
+  let captureGenerated = ''
+  let captureAnalyzing = false
   let demo
   let demoChat = false
   let skillDraft
@@ -346,6 +364,71 @@ module.exports = function setupStudioWorkbench () {
     get('studio-model-turn-limit').focus()
   }
 
+  async function refreshPrompts () {
+    try {
+      const result = await invoke('list-prompts', {})
+      renderPrompts(result.items || [])
+    } catch (error) {
+      setSettingsStatus(errors[error.message] || error.message, 'error')
+    }
+  }
+
+  function renderPrompts (items) {
+    promptList.replaceChildren()
+    for (const item of items) {
+      const details = document.createElement('details')
+      details.className = 'studio-prompt'
+      const summary = document.createElement('summary')
+      const title = document.createElement('strong')
+      title.textContent = item.title
+      const badge = document.createElement('span')
+      badge.className = 'studio-prompt-badge'
+      badge.textContent = item.customized ? '已自定义' : '默认'
+      summary.append(title, badge)
+      const description = document.createElement('p')
+      description.className = 'studio-note'
+      description.textContent = item.description
+      const area = document.createElement('textarea')
+      area.rows = 7
+      area.value = item.text
+      area.spellcheck = false
+      const actions = document.createElement('div')
+      actions.className = 'studio-button-row'
+      const save = document.createElement('button')
+      save.type = 'button'
+      save.className = 'studio-button studio-button-primary studio-button-small'
+      save.textContent = '保存提示词'
+      const reset = document.createElement('button')
+      reset.type = 'button'
+      reset.className = 'studio-button studio-button-secondary studio-button-small'
+      reset.textContent = '恢复默认'
+      reset.disabled = !item.customized
+      save.addEventListener('click', () => {
+        save.disabled = true
+        invoke('save-prompt', { id: item.id, text: area.value }).then(() => {
+          setSettingsStatus('已保存提示词：' + item.title, 'success')
+          refreshPrompts()
+        }).catch(error => {
+          save.disabled = false
+          setSettingsStatus(errors[error.message] || error.message, 'error')
+        })
+      })
+      reset.addEventListener('click', () => {
+        reset.disabled = true
+        invoke('reset-prompt', { id: item.id }).then(() => {
+          setSettingsStatus('已恢复默认：' + item.title, 'success')
+          refreshPrompts()
+        }).catch(error => {
+          reset.disabled = false
+          setSettingsStatus(errors[error.message] || error.message, 'error')
+        })
+      })
+      actions.append(save, reset)
+      details.append(summary, description, area, actions)
+      promptList.append(details)
+    }
+  }
+
   function showSettings (open, focus = true) {
     if (open && !orchestrationPanel.hidden) showOrchestration(false, false)
     settings.hidden = !open
@@ -357,6 +440,7 @@ module.exports = function setupStudioWorkbench () {
     if (open) {
       setSettingsStatus('')
       refreshLogInfo()
+      refreshPrompts().catch(() => {})
     }
     if (!focus) return
     if (open) settingsBack.focus()
@@ -818,6 +902,12 @@ module.exports = function setupStudioWorkbench () {
     captureStart.hidden = captureActive
     captureStop.hidden = !captureActive
     captureBack.disabled = captureBusy
+    captureAnalyze.disabled = captureBusy || captureAnalyzing || !captureId || !captureItems.length || !modelSelect.value
+    captureApply.disabled = captureAnalyzing || !captureGenerated
+    captureQuestion.disabled = captureAnalyzing
+    captureModelLabel.textContent = modelSelect.value
+      ? (modelSelect.selectedOptions[0]?.textContent || '当前模型')
+      : '未选择模型'
   }
 
   function capturePath (value) {
@@ -881,6 +971,8 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function renderCaptureRequests () {
+    captureAllCurl.hidden = !captureCurlAll
+    captureAllCurlText.textContent = captureCurlAll || ''
     captureRequests.replaceChildren()
     if (!captureItems.length) {
       const empty = document.createElement('div')
@@ -915,6 +1007,7 @@ module.exports = function setupStudioWorkbench () {
       captureRequests.append(row)
     })
     renderCaptureDetail(captureItems.find(item => item.id === captureSelected))
+    updateCaptureButtons()
   }
 
   async function loadOrchestrationCapture () {
@@ -929,12 +1022,17 @@ module.exports = function setupStudioWorkbench () {
         captureId = result.captureId
         captureItems = result.requests || []
         captureSelected = captureItems[0]?.id || ''
-        setCaptureStatus('已保存捕获 · ' + captureItems.length + ' 个请求。', 'success')
+        captureCurlAll = result.curlAll || ''
+        captureExcludedStatic = Number(result.excludedStatic) || 0
+        setCaptureStatus('已保存捕获 · ' + captureItems.length + ' 个请求' +
+          (captureExcludedStatic ? '，过滤 ' + captureExcludedStatic + ' 个静态资源' : '') + '。', 'success')
         renderCaptureRequests()
       } else {
         captureId = ''
         captureItems = []
         captureSelected = ''
+        captureCurlAll = ''
+        captureExcludedStatic = 0
         setCaptureStatus('还没有捕获。点击“开始捕获”。')
         renderCaptureRequests()
       }
@@ -954,6 +1052,14 @@ module.exports = function setupStudioWorkbench () {
     captureBusy = false
     captureItems = []
     captureSelected = ''
+    captureCurlAll = ''
+    captureExcludedStatic = 0
+    captureMessages = []
+    captureGenerated = ''
+    captureQuestion.value = ''
+    captureJs.value = ''
+    captureJsBox.hidden = true
+    renderCaptureThread()
     orchestrationPanel.hidden = true
     capturePanel.hidden = false
     capturePanel.scrollTop = 0
@@ -985,6 +1091,11 @@ module.exports = function setupStudioWorkbench () {
       captureActive = true
       captureItems = []
       captureSelected = ''
+      captureCurlAll = ''
+      captureExcludedStatic = 0
+      captureGenerated = ''
+      captureJs.value = ''
+      captureJsBox.hidden = true
       renderCaptureRequests()
       setCaptureStatus('捕获中：在页面完成操作，然后点击“停止捕获”。')
     } catch (error) {
@@ -1007,7 +1118,10 @@ module.exports = function setupStudioWorkbench () {
       captureActive = false
       captureItems = result.requests || []
       captureSelected = captureItems[0]?.id || ''
-      setCaptureStatus(captureItems.length ? '已捕获 ' + captureItems.length + ' 个请求。' : '没有捕获到请求。',
+      captureCurlAll = result.curlAll || ''
+      captureExcludedStatic = Number(result.excludedStatic) || 0
+      setCaptureStatus(captureItems.length ? '已捕获 ' + captureItems.length + ' 个请求' +
+        (captureExcludedStatic ? '，过滤 ' + captureExcludedStatic + ' 个静态资源' : '') + '。' : '没有捕获到请求。',
         captureItems.length ? 'success' : '')
       renderCaptureRequests()
     } catch (error) {
@@ -1030,6 +1144,11 @@ module.exports = function setupStudioWorkbench () {
       captureId = ''
       captureItems = []
       captureSelected = ''
+      captureCurlAll = ''
+      captureExcludedStatic = 0
+      captureGenerated = ''
+      captureJs.value = ''
+      captureJsBox.hidden = true
       renderCaptureRequests()
       setCaptureStatus('已丢弃捕获。')
     } catch (error) {
@@ -1038,6 +1157,69 @@ module.exports = function setupStudioWorkbench () {
       captureBusy = false
       updateCaptureButtons()
     }
+  }
+
+  function renderCaptureThread () {
+    captureThread.replaceChildren()
+    if (!captureMessages.length) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-capture-empty'
+      empty.textContent = '选择 R1 后提问，模型会读取请求链和页面 JS 并尝试生成请求 JS。'
+      captureThread.append(empty)
+      return
+    }
+    for (const message of captureMessages) {
+      const bubble = document.createElement('div')
+      bubble.className = 'studio-capture-message ' + message.role
+      const role = document.createElement('strong')
+      role.textContent = message.role === 'user' ? '你' : '助手'
+      const text = document.createElement('div')
+      text.textContent = message.text
+      bubble.append(role, text)
+      captureThread.append(bubble)
+    }
+    captureThread.scrollTop = captureThread.scrollHeight
+  }
+
+  async function runCaptureAnalysis () {
+    if (!selection || !captureId || !captureItems.length || captureAnalyzing) return
+    if (!modelSelect.value) { setCaptureStatus('请先在设置或 Agent 工具栏选择模型。', 'error'); return }
+    const question = captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
+    const history = captureMessages.slice(-10).map(message => ({ role: message.role, text: message.text }))
+    captureMessages.push({ role: 'user', text: question })
+    captureQuestion.value = ''
+    captureAnalyzing = true
+    updateCaptureButtons()
+    renderCaptureThread()
+    setCaptureStatus('模型正在读取请求链和页面 JS…')
+    try {
+      const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
+        modelId: modelSelect.value, question, history, selectedRequestId: captureSelected })
+      captureMessages.push({ role: 'assistant', text: result.text })
+      if (typeof result.js === 'string' && result.js.trim()) {
+        captureGenerated = result.js
+        captureJs.value = result.js
+        captureJsBox.hidden = false
+        setCaptureStatus('分析完成，已生成请求 JS；可以继续追问或应用到步骤。', 'success')
+      } else {
+        setCaptureStatus('分析完成，但模型没有提交可用的 JS。', '')
+      }
+      renderCaptureThread()
+    } catch (error) {
+      captureMessages.push({ role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message) })
+      renderCaptureThread()
+      setCaptureStatus(errors[error.message] || error.message, 'error')
+    } finally {
+      captureAnalyzing = false
+      updateCaptureButtons()
+    }
+  }
+
+  function applyCaptureJs () {
+    if (!captureGenerated || !captureStep) return
+    captureStep.source = captureGenerated
+    renderOrchestrationSteps()
+    setCaptureStatus('已应用到请求步骤；返回编排后记得保存。', 'success')
   }
 
   function show (open) {
@@ -1641,12 +1823,23 @@ module.exports = function setupStudioWorkbench () {
   get('studio-agent-close').addEventListener('click', () => show(false))
   settingsButton.addEventListener('click', () => showSettings(true))
   settingsBack.addEventListener('click', () => showSettings(false))
+  promptsResetAll.addEventListener('click', () => {
+    if (!window.confirm('把所有 LLM 提示词恢复默认？')) return
+    promptsResetAll.disabled = true
+    invoke('reset-all-prompts', {}).then(result => {
+      renderPrompts(result.items || [])
+      setSettingsStatus('已恢复全部默认提示词。', 'success')
+    }).catch(error => setSettingsStatus(errors[error.message] || error.message, 'error'))
+      .finally(() => { promptsResetAll.disabled = false })
+  })
   orchestrationOpen.addEventListener('click', () => showOrchestration(true))
   orchestrationBack.addEventListener('click', () => showOrchestration(false))
   captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureStop.addEventListener('click', () => { stopOrchestrationCapture().catch(() => {}) })
   captureDiscard.addEventListener('click', () => { discardOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureAnalyze.addEventListener('click', () => { runCaptureAnalysis().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureApply.addEventListener('click', applyCaptureJs)
   orchestrationNew.addEventListener('click', () => newOrchestration())
   orchestrationToList.addEventListener('click', () => showOrchestrationListView())
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
@@ -1719,6 +1912,7 @@ module.exports = function setupStudioWorkbench () {
   modelSelect.addEventListener('change', () => {
     rememberModel(modelSelect.value)
     showModelScope()
+    updateCaptureButtons()
   })
   requestChoice.addEventListener('change', showDraft)
   for (const key of ['title', 'url', 'method', 'headers', 'body', 'variables']) {

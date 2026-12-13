@@ -16,7 +16,8 @@ const studioCommandErrors = new Set([
   'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE',
   'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND', 'UNSUPPORTED_STEP', 'UNSUPPORTED_LOCATOR',
   'ENCRYPTION_UNAVAILABLE', 'ORCHESTRATION_DECRYPT_FAILED',
-  'CAPTURE_BUSY', 'CAPTURE_NOT_FOUND', 'CAPTURE_TOO_LARGE', 'CAPTURE_DECRYPT_FAILED'
+  'CAPTURE_BUSY', 'CAPTURE_NOT_FOUND', 'CAPTURE_TOO_LARGE', 'CAPTURE_DECRYPT_FAILED',
+  'PROMPT_NOT_FOUND', 'INVALID_PROMPT'
 ])
 let studioService
 const pickerShells = new Map()
@@ -27,6 +28,7 @@ function studioGetService () {
     if (!fs.existsSync(entry)) throw new Error('WORKBENCH_UNAVAILABLE')
     const { createWorkbenchService } = require(entry)
     const { ModelSettings } = require('./dist/studio-packages/agent-runtime/model-settings.mts')
+    const { PromptSettings } = require('./dist/studio-packages/agent-runtime/prompts.mts')
     const { RequestDrafts } = require('./dist/studio-packages/request-engine/request-drafts.mts')
     const { SkillStore } = require('./dist/studio-packages/skills/skill-store.mts')
     const { DatasetStore } = require('./dist/studio-packages/crawler/dataset-store.mts')
@@ -39,6 +41,7 @@ function studioGetService () {
       tabs: module.exports.studioBrowserTabs,
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
       secrets: electron.safeStorage,
+      prompts: new PromptSettings(app.getPath('userData')),
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
       skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
       datasets: new DatasetStore(path.join(app.getPath('userData'), 'studio-datasets.sqlite')),
@@ -170,10 +173,15 @@ const studioHandlers = {
   'workbench:stop-demo': 'stopDemo',
   'workbench:read-recording-input': 'readRecordingInput',
   'workbench:analyze-demo': 'analyzeDemo',
+  'workbench:list-prompts': 'listPrompts',
+  'workbench:save-prompt': 'savePrompt',
+  'workbench:reset-prompt': 'resetPrompt',
+  'workbench:reset-all-prompts': 'resetAllPrompts',
   'workbench:start-orchestration-capture': 'startOrchestrationCapture',
   'workbench:stop-orchestration-capture': 'stopOrchestrationCapture',
   'workbench:latest-orchestration-capture': 'latestOrchestrationCapture',
   'workbench:discard-orchestration-capture': 'discardOrchestrationCapture',
+  'workbench:analyze-orchestration-capture': 'analyzeOrchestrationCapture',
   'workbench:execute-orchestration': 'executeOrchestration',
   'workbench:start-picker': 'startPicker',
   'workbench:cancel-picker': 'cancelPicker',

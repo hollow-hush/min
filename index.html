@@ -323,13 +323,29 @@
             <button id="studio-capture-discard" class="studio-capture-discard" type="button" disabled>丢弃捕获</button>
           </div>
           <div id="studio-capture-requests" class="studio-capture-requests"></div>
+          <details id="studio-capture-all-curl" class="studio-capture-all-curl" hidden>
+            <summary>全部 curl</summary>
+            <pre id="studio-capture-all-curl-text"></pre>
+          </details>
           <div id="studio-capture-detail" class="studio-capture-detail">
             <div class="studio-capture-empty">还没有捕获请求。</div>
           </div>
-          <div class="studio-capture-analysis">
-            <strong>LLM 分析</strong>
-            <p>下一步接入：读取捕获请求链和整页 JS，生成可编辑的请求 JS，并在这里继续对话和试运行。</p>
-          </div>
+          <section class="studio-capture-chat">
+            <div class="studio-capture-chat-head">
+              <strong>LLM 分析</strong>
+              <span id="studio-capture-model-label"></span>
+            </div>
+            <div id="studio-capture-thread" class="studio-capture-thread"></div>
+            <textarea id="studio-capture-question" rows="3" placeholder="例如：分析 R1 开始的请求链，生成取数 JS；说明签名和输出。"></textarea>
+            <div class="studio-capture-chat-actions">
+              <button id="studio-capture-analyze" class="studio-button studio-button-primary studio-button-small" type="button">分析</button>
+              <button id="studio-capture-apply" class="studio-button studio-button-secondary studio-button-small" type="button" disabled>应用到步骤</button>
+            </div>
+            <details id="studio-capture-js-box" class="studio-capture-js-box" hidden>
+              <summary>生成的请求 JS</summary>
+              <textarea id="studio-capture-js" rows="8" spellcheck="false"></textarea>
+            </details>
+          </section>
         </section>
 
         <section id="studio-settings" class="studio-settings" aria-labelledby="studio-settings-heading" hidden>
@@ -368,6 +384,19 @@
                 <span class="studio-settings-subhead">已保存模型</span>
                 <div id="studio-model-list" class="studio-model-list" role="list"></div>
                 <p class="studio-note">密钥保存在本机安全存储中，不会写入运行记录，也不会发给页面。</p>
+              </div>
+            </details>
+
+            <details id="studio-settings-prompts" class="studio-tool studio-settings-group" name="studio-settings">
+              <summary>
+                <span class="studio-tool-icon"><i class="i carbon:document" aria-hidden="true"></i></span>
+                <span class="studio-tool-copy"><strong>提示词</strong><small>Agent、录制分析和接口分析</small></span>
+                <i class="i carbon:chevron-down studio-chevron" aria-hidden="true"></i>
+              </summary>
+              <div class="studio-tool-body studio-form-stack">
+                <p class="studio-note">修改后在下一次模型调用时生效。提示词只保存在本机；恢复默认不会删除模型配置。</p>
+                <div id="studio-prompt-list" class="studio-prompt-list"></div>
+                <button id="studio-prompts-reset-all" class="studio-button studio-button-secondary" type="button">全部恢复默认</button>
               </div>
             </details>
 
