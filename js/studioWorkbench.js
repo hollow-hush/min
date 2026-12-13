@@ -16,6 +16,7 @@ module.exports = function setupStudioWorkbench () {
   const fullAccessInput = get('studio-agent-full-access')
   const fullAccessSetting = get('studio-settings-full-access')
   const turnLimitInput = get('studio-model-turn-limit')
+  const contextBudgetInput = get('studio-model-context-budget')
   const logSettingsGroup = get('studio-settings-logs')
   const main = get('studio-agent-main')
   const settings = get('studio-settings')
@@ -330,6 +331,22 @@ module.exports = function setupStudioWorkbench () {
     const value = Number(turnLimitInput.value)
     if (value === -1) return -1
     return Number.isInteger(value) && value >= 1 && value <= 1000 ? value : 12
+  }
+
+  function contextBudget () {
+    const value = Number(contextBudgetInput.value)
+    if (value === -1) return -1
+    return Number.isInteger(value) && value >= 8000 && value <= 1000000 ? value : 40000
+  }
+
+  function setContextBudget (value, persist = true) {
+    const next = Number(value)
+    const budget = next === -1 || (Number.isInteger(next) && next >= 8000 && next <= 1000000) ? next : 40000
+    contextBudgetInput.value = String(budget)
+    if (persist) {
+      try { localStorage.setItem('studio-model-context-budget', String(budget)) } catch { /* Local storage can be unavailable. */ }
+    }
+    if (!capturePanel.hidden) updateCaptureButtons()
   }
 
   function setModelTurnLimit (value, persist = true) {
@@ -921,8 +938,10 @@ module.exports = function setupStudioWorkbench () {
     captureApply.disabled = captureAnalyzing || !captureGenerated
     captureQuestion.disabled = captureAnalyzing
     const limit = modelTurnLimit()
+    const budget = contextBudget()
     captureModelLabel.textContent = modelSelect.value
-      ? (modelSelect.selectedOptions[0]?.textContent || '当前模型') + ' · ' + (limit === -1 ? '轮次不限' : limit + ' 轮')
+      ? (modelSelect.selectedOptions[0]?.textContent || '当前模型') + ' · ' +
+        (limit === -1 ? '轮次不限' : limit + ' 轮') + ' · ' + (budget === -1 ? '预算不限' : '预算 ' + budget)
       : '未选择模型'
   }
 
@@ -1370,7 +1389,7 @@ module.exports = function setupStudioWorkbench () {
     try {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
-        requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit() })
+        requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit(), contextBudget: contextBudget() })
       captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。',
         tools: Array.isArray(result.tools) ? result.tools : [], state: 'completed' }
       if (typeof result.js === 'string' && result.js.trim()) {
@@ -2067,6 +2086,11 @@ module.exports = function setupStudioWorkbench () {
     if (savedTurnLimit !== null) setModelTurnLimit(savedTurnLimit, false)
   } catch { setModelTurnLimit(12, false) }
   turnLimitInput.addEventListener('change', () => setModelTurnLimit(turnLimitInput.value))
+  try {
+    const savedContextBudget = localStorage.getItem('studio-model-context-budget')
+    if (savedContextBudget !== null) setContextBudget(savedContextBudget, false)
+  } catch { setContextBudget(40000, false) }
+  contextBudgetInput.addEventListener('change', () => setContextBudget(contextBudgetInput.value))
   const savedLogLevel = (() => { try { return localStorage.getItem('studio-log-level') } catch { return null } })()
   if (['debug', 'info', 'warn', 'error'].includes(savedLogLevel)) {
     get('studio-log-level').value = savedLogLevel

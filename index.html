@@ -431,6 +431,9 @@
                 <label for="studio-model-turn-limit">单次任务模型轮次上限</label>
                 <input id="studio-model-turn-limit" type="number" min="-1" max="1000" step="1" value="12" inputmode="numeric" />
                 <p class="studio-note">Agent 每次发送目标后最多请求模型 12 轮，可填 1–1000；填 -1 表示不限制。达到上限会停止并提示。</p>
+                <label for="studio-model-context-budget">接口请求分析上下文预算（字符）</label>
+                <input id="studio-model-context-budget" type="number" min="-1" max="1000000" step="1000" value="40000" inputmode="numeric" />
+                <p class="studio-note">限制请求分析对话中累计工具结果和消息的字符量，可填 8000–1000000；填 -1 表示不限制。它不是轮次上限。</p>
                 <label class="studio-check studio-danger-check"><input id="studio-settings-full-access" type="checkbox" /><span>完全模式：当前 Agent 的所有可用工具直接执行</span></label>
                 <p class="studio-note">包括浏览器跨站操作、数据采集和导出、保存的请求草稿以及只读子 Agent。此设置对手动发起的 Agent 运行生效。</p>
                 <label class="studio-check"><input id="studio-agent-record-network" type="checkbox" /><span>记录本次运行的网络证据</span></label>
