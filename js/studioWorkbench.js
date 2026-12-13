@@ -80,9 +80,9 @@ module.exports = function setupStudioWorkbench () {
     UNKNOWN: '结果未知'
   }
   const errors = {
-    INVALID_CONTEXT: '请选中要操作的网页后重试。',
+    INVALID_CONTEXT: '没有找到当前活动页面，请打开一个页面后重试。',
     DOCUMENT_CHANGED: '页面已经变化。',
-    SESSION_EXPIRED: '登录状态已失效，请在绑定页面重新登录后继续。',
+    SESSION_EXPIRED: '登录状态已失效，请在当前页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
     CONTEXT_UNAVAILABLE: '页面没有可读取的正文，或当前页面不支持调试读取。请确认页面已打开且不是浏览器内部页面，再重试。',
     ACTION_FAILED: '操作没有完成，请检查页面后重试。',
@@ -207,6 +207,7 @@ module.exports = function setupStudioWorkbench () {
     return 'carbon:task'
   }
   let selection
+  let bindingPromise = null
   let run
   let conversation = []
   let committedRunId
@@ -1224,6 +1225,7 @@ module.exports = function setupStudioWorkbench () {
 
   function show (open) {
     abandonCapture()
+    if (open && !selection) ensureSelection().catch(() => {})
     if (!orchestrationPanel.hidden) showOrchestration(false, false)
     if (!settings.hidden) showSettings(false, false)
     panel.hidden = !open
@@ -1257,7 +1259,7 @@ module.exports = function setupStudioWorkbench () {
     site.className = 'studio-context-origin'
     site.textContent = context.origin
     contextLabel.append(title, site)
-    get('studio-context-note').textContent = '已绑定'
+    get('studio-context-note').textContent = '当前页面'
     get('studio-context-note').dataset.bound = 'true'
     if (context.selection) {
       const selection = document.createElement('blockquote')
@@ -2765,6 +2767,12 @@ module.exports = function setupStudioWorkbench () {
     if (!history.childNodes.length) history.textContent = '此站点与配置下没有最近任务。'
   }
   get('studio-diagnostics-load').addEventListener('click', () => request(showDiagnostics))
+  async function ensureSelection () {
+    if (selection) return
+    if (!bindingPromise) bindingPromise = bindActivePage({ reset: false }).finally(() => { bindingPromise = null })
+    await bindingPromise
+  }
+
   async function bindActivePage ({ reset = false } = {}) {
     const tabId = tabs.getSelected()
     const context = await invoke('bind-context', {
@@ -2773,6 +2781,7 @@ module.exports = function setupStudioWorkbench () {
     const changed = selection?.tabId !== context.tabId || selection?.origin !== context.origin
     selection = context
     showContext(context)
+    updateButtons()
     if (!reset && !changed) return false
     conversation = []
     demoChat = false
@@ -2795,12 +2804,12 @@ module.exports = function setupStudioWorkbench () {
   }
   bind.addEventListener('click', () => {
     setContextError('')
-    status.textContent = '正在绑定页面…'
+    status.textContent = '正在读取当前页面…'
     return request(async () => {
       await bindActivePage({ reset: true })
       await refreshSchedules()
       await refreshDatasets()
-      status.textContent = '页面已绑定'
+      status.textContent = '当前页面已就绪'
       status.dataset.state = 'READY'
       panel.dataset.state = 'READY'
       get('studio-activity-note').textContent = ''
@@ -2808,7 +2817,8 @@ module.exports = function setupStudioWorkbench () {
   })
   start.addEventListener('click', () => request(async () => {
     if (demoChat) return askRecording(true)
-    const pageChanged = await bindActivePage()
+    await ensureSelection()
+    const pageChanged = false
     if (run && finalStatuses.has(run.status)) {
       commitFinishedRun()
       run = undefined
@@ -2883,4 +2893,6 @@ module.exports = function setupStudioWorkbench () {
   ipc.on('workbench:run-event', (_event, event) => {
     if (!panel.hidden && run?.runId === event.runId && event.eventSeq > run.eventSeq) refresh(run.runId)
   })
+
+  ensureSelection().catch(() => {})
 }
