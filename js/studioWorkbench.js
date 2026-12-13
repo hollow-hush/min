@@ -48,6 +48,7 @@ module.exports = function setupStudioWorkbench () {
   const captureStart = get('studio-capture-start')
   const captureStop = get('studio-capture-stop')
   const captureDiscard = get('studio-capture-discard')
+  const captureToggleDetail = get('studio-capture-toggle-detail')
   const captureRequests = get('studio-capture-requests')
   const captureSearch = get('studio-capture-search')
   const captureTypeFilter = get('studio-capture-type-filter')
@@ -935,6 +936,11 @@ module.exports = function setupStudioWorkbench () {
     }
   }
 
+  function toggleCaptureDetail () {
+    const collapsed = capturePanel.classList.toggle('details-collapsed')
+    captureToggleDetail.textContent = collapsed ? '展开详情' : '收起详情'
+  }
+
   function setCaptureStatus (message, kind = '') {
     captureStatus.textContent = message
     captureStatus.hidden = !message
@@ -1204,6 +1210,8 @@ module.exports = function setupStudioWorkbench () {
     renderCaptureThread()
     orchestrationPanel.hidden = true
     capturePanel.hidden = false
+    capturePanel.classList.remove('details-collapsed')
+    captureToggleDetail.textContent = '收起详情'
     capturePanel.scrollTop = 0
     renderCaptureRequests()
     setCaptureStatus('')
@@ -2055,6 +2063,7 @@ module.exports = function setupStudioWorkbench () {
   orchestrationOpen.addEventListener('click', () => showOrchestration(true))
   orchestrationBack.addEventListener('click', () => showOrchestration(false))
   captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureToggleDetail.addEventListener('click', toggleCaptureDetail)
   captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureStop.addEventListener('click', () => { stopOrchestrationCapture().catch(() => {}) })
   captureDiscard.addEventListener('click', () => { discardOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })

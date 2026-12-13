@@ -3621,3 +3621,52 @@ p.studio-note {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
+/* Keep the request-analysis composer reachable while the panel content scrolls. */
+.studio-capture.details-collapsed .studio-capture-detail,
+.studio-capture.details-collapsed .studio-capture-all-curl {
+  display: none;
+}
+.studio-capture-chat {
+  position: sticky;
+  z-index: 4;
+  bottom: 0;
+  grid-template-rows: auto minmax(88px, 1fr) auto auto auto;
+  max-height: min(58vh, 620px);
+  overflow: hidden;
+  background: var(--studio-surface);
+  box-shadow: 0 -10px 24px rgba(38, 30, 19, 0.09);
+}
+.studio-capture-thread {
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  scrollbar-color: var(--studio-line-strong) transparent;
+  scrollbar-width: thin;
+}
+.studio-capture-chat-head strong {
+  font-size: 11.5px;
+}
+.studio-capture-thread .studio-message-bubble {
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.studio-capture-thread .studio-message-meta {
+  font-size: 9px;
+}
+.studio-capture-chat textarea {
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+.studio-capture-chat-actions {
+  position: relative;
+  z-index: 1;
+}
+.studio-capture-js-box textarea {
+  max-height: 160px;
+  overflow: auto;
+}
+.studio-capture-selection {
+  font-size: 9.5px;
+}
