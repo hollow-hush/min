@@ -236,6 +236,7 @@ module.exports = function setupStudioWorkbench () {
   let captureSelectedSet = new Set()
   let capturePollTimer = null
   let capturePollBusy = false
+  let capturePendingIndex = -1
   let captureMessages = []
   let captureGenerated = ''
   let captureAnalyzing = false
@@ -1376,7 +1377,8 @@ module.exports = function setupStudioWorkbench () {
     const question = captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
     const history = captureMessages.slice(-10).map(message => ({ role: message.role, text: message.text }))
     captureMessages.push({ role: 'user', text: question })
-    const pendingIndex = captureMessages.push({ role: 'assistant', text: '正在分析…', pending: true }) - 1
+    const pendingIndex = captureMessages.push({ role: 'assistant', text: '正在分析…', pending: true, tools: [] }) - 1
+    capturePendingIndex = pendingIndex
     captureQuestion.value = ''
     captureAnalyzing = true
     updateCaptureButtons()
@@ -1402,11 +1404,13 @@ module.exports = function setupStudioWorkbench () {
       }
       renderCaptureThread()
     } catch (error) {
-      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message), state: 'failed' }
+      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message),
+        state: 'failed', tools: captureMessages[pendingIndex]?.tools || [] }
       renderCaptureThread()
       setCaptureStatus(errors[error.message] || error.message, 'error')
     } finally {
       clearInterval(timer)
+      capturePendingIndex = -1
       captureAnalyzing = false
       updateCaptureButtons()
     }
@@ -3081,6 +3085,18 @@ module.exports = function setupStudioWorkbench () {
       if (run) render(await invoke('command-run', { runId: run.runId, command }))
     }))
   }
+  ipc.on('studio-capture:analysis', (_event, event) => {
+    if (!captureAnalyzing || !event || event.captureId !== captureId) return
+    if (event.type === 'tool' && event.tool) {
+      const message = captureMessages[capturePendingIndex]
+      if (!message) return
+      if (!Array.isArray(message.tools)) message.tools = []
+      message.tools.push(event.tool)
+      renderCaptureThread()
+      setCaptureStatus('工具调用：' + event.tool.name + (event.tool.summary ? ' · ' + event.tool.summary : ''))
+    }
+  })
+
   ipc.on('studio-picker:selected', (_event, payload) => {
     const step = pickerTarget
     pickerTarget = null

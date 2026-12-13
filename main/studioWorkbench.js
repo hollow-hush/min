@@ -42,6 +42,9 @@ function studioGetService () {
       models: new ModelSettings(app.getPath('userData'), electron.safeStorage, validateEndpoint),
       secrets: electron.safeStorage,
       prompts: new PromptSettings(app.getPath('userData')),
+      notify: (owner, channel, payload) => {
+        if (owner && typeof owner.send === 'function' && !owner.isDestroyed()) owner.send(channel, payload)
+      },
       requests: new RequestDrafts(path.join(app.getPath('userData'), 'studio-requests.json')),
       skills: new SkillStore(path.join(app.getPath('userData'), 'studio-skills.sqlite')),
       datasets: new DatasetStore(path.join(app.getPath('userData'), 'studio-datasets.sqlite')),
