@@ -3516,3 +3516,19 @@ p.studio-note {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+
+.studio-capture-message.pending {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent-soft, rgba(35, 131, 226, 0.08));
+}
+.studio-capture-message.pending div {
+  color: var(--studio-accent);
+}
+@keyframes studioCapturePulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.studio-capture-message.pending div {
+  animation: studioCapturePulse 1.2s ease-in-out infinite;
+}

@@ -904,6 +904,7 @@ module.exports = function setupStudioWorkbench () {
     captureStop.hidden = !captureActive
     captureBack.disabled = captureBusy
     captureAnalyze.disabled = captureBusy || captureAnalyzing || !captureId || !captureItems.length || !modelSelect.value
+    captureAnalyze.textContent = captureAnalyzing ? '分析中…' : '分析'
     captureApply.disabled = captureAnalyzing || !captureGenerated
     captureQuestion.disabled = captureAnalyzing
     captureModelLabel.textContent = modelSelect.value
@@ -1171,7 +1172,7 @@ module.exports = function setupStudioWorkbench () {
     }
     for (const message of captureMessages) {
       const bubble = document.createElement('div')
-      bubble.className = 'studio-capture-message ' + message.role
+      bubble.className = 'studio-capture-message ' + message.role + (message.pending ? ' pending' : '')
       const role = document.createElement('strong')
       role.textContent = message.role === 'user' ? '你' : '助手'
       const text = document.createElement('div')
@@ -1188,15 +1189,20 @@ module.exports = function setupStudioWorkbench () {
     const question = captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
     const history = captureMessages.slice(-10).map(message => ({ role: message.role, text: message.text }))
     captureMessages.push({ role: 'user', text: question })
+    const pendingIndex = captureMessages.push({ role: 'assistant', text: '正在分析…', pending: true }) - 1
     captureQuestion.value = ''
     captureAnalyzing = true
     updateCaptureButtons()
     renderCaptureThread()
-    setCaptureStatus('模型正在读取请求链和页面 JS…')
+    const startedAt = Date.now()
+    setCaptureStatus('模型分析中… 已等待 0s')
+    const timer = setInterval(() => {
+      if (captureAnalyzing) setCaptureStatus('模型分析中… 已等待 ' + Math.floor((Date.now() - startedAt) / 1000) + 's')
+    }, 1000)
     try {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected })
-      captureMessages.push({ role: 'assistant', text: result.text })
+      captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。' }
       if (typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
         captureJs.value = result.js
@@ -1207,10 +1213,11 @@ module.exports = function setupStudioWorkbench () {
       }
       renderCaptureThread()
     } catch (error) {
-      captureMessages.push({ role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message) })
+      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message) }
       renderCaptureThread()
       setCaptureStatus(errors[error.message] || error.message, 'error')
     } finally {
+      clearInterval(timer)
       captureAnalyzing = false
       updateCaptureButtons()
     }
@@ -1722,6 +1729,7 @@ module.exports = function setupStudioWorkbench () {
 
   async function invoke (name, payload) {
     const response = await ipc.invoke('workbench:' + name, payload)
+    if (!response) return response
     if (response.error) throw new Error(response.error)
     return response
   }
