@@ -1766,6 +1766,107 @@ module.exports = function setupStudioWorkbench () {
     }
   }
 
+  const toolGroupOpen = new Map()
+  const orchestrationCardOpen = new Map()
+
+  function renderToolGroup (bubble, steps, key, runId) {
+    if (!steps.length) return
+    const details = document.createElement('details')
+    details.className = 'studio-tool-calls'
+    const defaultOpen = steps.length <= 2
+    details.open = toolGroupOpen.has(key) ? toolGroupOpen.get(key) : defaultOpen
+    details.addEventListener('toggle', () => toolGroupOpen.set(key, details.open))
+    const summary = document.createElement('summary')
+    const label = document.createElement('span')
+    label.textContent = '工具调用'
+    const count = document.createElement('span')
+    count.className = 'studio-tool-calls-count'
+    count.textContent = String(steps.length)
+    const running = steps.filter(step => step.status === 'RUNNING').length
+    const failed = steps.filter(step => step.status === 'FAILED').length
+    const state = document.createElement('span')
+    state.className = 'studio-tool-calls-state'
+    state.textContent = running ? '执行中' : failed ? failed + ' 个失败' : '完成'
+    summary.append(label, count, state)
+    const timeline = document.createElement('ol')
+    timeline.className = 'studio-timeline'
+    for (const step of steps) {
+      const row = document.createElement('li')
+      row.className = 'studio-agent-step'
+      row.dataset.state = step.status
+      row.dataset.action = step.action
+      const marker = document.createElement('span')
+      marker.className = 'studio-step-marker'
+      marker.setAttribute('aria-hidden', 'true')
+      const icon = document.createElement('i')
+      icon.className = 'i ' + actionIcon(step.action)
+      marker.append(icon)
+      const body = document.createElement('div')
+      body.className = 'studio-step-body'
+      const name = document.createElement('span')
+      name.className = 'studio-step-name'
+      name.textContent = step.action
+      const stepState = document.createElement('span')
+      stepState.className = 'studio-step-state'
+      stepState.textContent = stepLabels[step.status] || labels[step.status] || step.status
+      const reason = step.result?.code
+      if (reason) stepState.title = errors[reason] || reason
+      body.append(name, stepState)
+      row.append(marker, body)
+      timeline.append(row)
+    }
+    details.append(summary, timeline)
+    bubble.append(details)
+  }
+
+  function renderOrchestrationProgress (bubble, progress, runId) {
+    const details = document.createElement('details')
+    details.className = 'studio-orchestration-progress'
+    const key = runId + ':' + progress.id
+    details.open = orchestrationCardOpen.has(key) ? orchestrationCardOpen.get(key) : true
+    details.addEventListener('toggle', () => orchestrationCardOpen.set(key, details.open))
+    const summary = document.createElement('summary')
+    const head = document.createElement('div')
+    head.className = 'studio-orchestration-progress-head'
+    const title = document.createElement('strong')
+    title.textContent = '编排：' + progress.name
+    const state = document.createElement('span')
+    state.textContent = ({ RUNNING: '执行中', SUCCEEDED: '完成', FAILED: '失败', NEEDS_INPUT: '等待输入' })[progress.status] || progress.status
+    head.append(title, state)
+    summary.append(head)
+    const list = document.createElement('ol')
+    for (const step of progress.steps) {
+      const row = document.createElement('li')
+      row.dataset.state = step.status
+      const marker = document.createElement('span')
+      marker.className = 'studio-orchestration-progress-marker'
+      marker.textContent = step.status === 'SUCCEEDED' ? '✓' : step.status === 'RUNNING' ? '▶' : step.status === 'FAILED' ? '×' : step.status === 'NEEDS_INPUT' ? '?' : '○'
+      const label = document.createElement('span')
+      label.textContent = step.index + '. ' + step.name
+      const status = document.createElement('span')
+      status.className = 'studio-orchestration-progress-state'
+      status.textContent = step.status === 'SUCCEEDED' ? '完成' : step.status === 'RUNNING' ? '执行中' : step.status === 'FAILED' ? '失败' : step.status === 'NEEDS_INPUT' ? '等待输入' : '等待'
+      row.append(marker, label, status)
+      list.append(row)
+    }
+    details.append(summary, list)
+    bubble.append(details)
+  }
+
+  function renderRunProgress (bubble, snapshot) {
+    const steps = Array.isArray(snapshot.steps) ? snapshot.steps : []
+    const orchestration = snapshot.orchestration
+    if (!steps.length && !orchestration) return
+    if (!orchestration) {
+      renderToolGroup(bubble, steps, snapshot.runId + ':all', snapshot.runId)
+      return
+    }
+    const after = Math.max(0, Math.min(Number.isSafeInteger(orchestration.afterSteps) ? orchestration.afterSteps : steps.length, steps.length))
+    renderToolGroup(bubble, steps.slice(0, after), snapshot.runId + ':before:' + after, snapshot.runId)
+    renderOrchestrationProgress(bubble, orchestration, snapshot.runId)
+    renderToolGroup(bubble, steps.slice(after), snapshot.runId + ':after:' + after, snapshot.runId)
+  }
+
   function render (snapshot) {
     if (snapshot.runId === run?.runId && snapshot.eventSeq < run.eventSeq) return
     run = snapshot
@@ -1907,71 +2008,8 @@ module.exports = function setupStudioWorkbench () {
       hint.className = 'studio-chat-note'
       hint.textContent = '等待确认：' + snapshot.waiting.action + '，请在下方卡片确认。'
       bubble.append(hint)
-    } else if (needsResume) {
-      const hint = document.createElement('p')
-      hint.className = 'studio-chat-note'
-      hint.textContent = '页面或会话已经变化，请在下方点击“继续运行”。'
-      bubble.append(hint)
     }
-    if (stepCount) {
-      const timeline = document.createElement('ol')
-      timeline.className = 'studio-timeline'
-      for (const step of snapshot.steps) {
-        const row = document.createElement('li')
-        row.className = 'studio-agent-step'
-        row.dataset.state = step.status
-        row.dataset.action = step.action
-        const marker = document.createElement('span')
-        marker.className = 'studio-step-marker'
-        marker.setAttribute('aria-hidden', 'true')
-        const icon = document.createElement('i')
-        icon.className = 'i ' + actionIcon(step.action)
-        marker.append(icon)
-        const body = document.createElement('div')
-        body.className = 'studio-step-body'
-        const name = document.createElement('span')
-        name.className = 'studio-step-name'
-        name.textContent = step.action
-        const state = document.createElement('span')
-        state.className = 'studio-step-state'
-        state.textContent = stepLabels[step.status] || labels[step.status] || step.status
-        const reason = step.result?.code
-        if (reason) state.title = errors[reason] || reason
-        body.append(name, state)
-        row.append(marker, body)
-        timeline.append(row)
-      }
-      bubble.append(timeline)
-    }
-    if (snapshot.orchestration) {
-      const progress = snapshot.orchestration
-      const card = document.createElement('div')
-      card.className = 'studio-orchestration-progress'
-      const head = document.createElement('div')
-      head.className = 'studio-orchestration-progress-head'
-      const title = document.createElement('strong')
-      title.textContent = '编排：' + progress.name
-      const state = document.createElement('span')
-      state.textContent = ({ RUNNING: '执行中', SUCCEEDED: '完成', FAILED: '失败', NEEDS_INPUT: '等待输入' })[progress.status] || progress.status
-      head.append(title, state)
-      const list = document.createElement('ol')
-      for (const step of progress.steps) {
-        const row = document.createElement('li')
-        row.dataset.state = step.status
-        const marker = document.createElement('span')
-        marker.className = 'studio-orchestration-progress-marker'
-        marker.textContent = step.status === 'SUCCEEDED' ? '✓' : step.status === 'RUNNING' ? '▶' : step.status === 'FAILED' ? '×' : step.status === 'NEEDS_INPUT' ? '?' : '○'
-        const label = document.createElement('span')
-        label.textContent = step.index + '. ' + step.name
-        const status = document.createElement('span')
-        status.className = 'studio-orchestration-progress-state'
-        status.textContent = step.status === 'SUCCEEDED' ? '完成' : step.status === 'RUNNING' ? '执行中' : step.status === 'FAILED' ? '失败' : step.status === 'NEEDS_INPUT' ? '等待输入' : '等待'
-        row.append(marker, label, status)
-        list.append(row)
-      }
-      card.append(head, list)
-      bubble.append(card)
-    }
+    renderRunProgress(bubble, snapshot)
     if (snapshot.skill && snapshot.result) {
       const output = document.createElement('pre')
       output.className = 'studio-code'
