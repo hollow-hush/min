@@ -3765,3 +3765,46 @@ p.studio-note {
   font-size: 8.5px;
   line-height: 1.4;
 }
+
+
+/* Capture mode uses a fixed bottom chat and a separately scrolling evidence area. */
+.studio-agent-content.capture-active {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.studio-agent-content.capture-active > #studio-capture {
+  flex: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 0;
+  padding-bottom: 8px;
+  align-content: stretch;
+}
+.studio-capture-scroll {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-height: 0;
+  padding: 0 14px;
+  overflow: auto;
+  scrollbar-color: var(--studio-line-strong) transparent;
+  scrollbar-width: thin;
+}
+.studio-agent-content.capture-active .studio-capture-chat {
+  position: relative;
+  bottom: auto;
+  height: min(42vh, 430px);
+  min-height: 220px;
+  max-height: none;
+  margin: 0 14px;
+}
+
+
+.studio-capture-scroll {
+  overflow-x: hidden;
+}
+.studio-capture-scroll > * {
+  min-width: 0;
+}

@@ -20,6 +20,7 @@ module.exports = function setupStudioWorkbench () {
   const evidenceThresholdInput = get('studio-evidence-threshold')
   const logSettingsGroup = get('studio-settings-logs')
   const main = get('studio-agent-main')
+  const agentContent = document.querySelector('.studio-agent-content')
   const settings = get('studio-settings')
   const settingsButton = get('studio-open-settings')
   const settingsBack = get('studio-settings-back')
@@ -1265,6 +1266,7 @@ module.exports = function setupStudioWorkbench () {
     renderCaptureThread()
     orchestrationPanel.hidden = true
     capturePanel.hidden = false
+    agentContent.classList.add('capture-active')
     capturePanel.classList.remove('details-collapsed')
     captureToggleDetail.textContent = '收起详情'
     capturePanel.scrollTop = 0
@@ -1279,6 +1281,7 @@ module.exports = function setupStudioWorkbench () {
       try { await stopOrchestrationCapture(false) } catch { return }
     }
     capturePanel.hidden = true
+    agentContent.classList.remove('capture-active')
     orchestrationPanel.hidden = false
     orchestrationPanel.scrollTop = 0
     renderOrchestrationSteps()
@@ -1547,6 +1550,7 @@ module.exports = function setupStudioWorkbench () {
     panel.hidden = !open
     toggle.setAttribute('aria-expanded', String(open))
     resizePanel()
+    if (!open) agentContent.classList.remove('capture-active')
     if (open) {
       goal.focus()
       refreshModels().catch(() => {})
