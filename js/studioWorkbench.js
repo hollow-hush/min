@@ -107,7 +107,11 @@ module.exports = function setupStudioWorkbench () {
     WORKFLOW_UNAVAILABLE: '当前没有可执行的录制脚本。',
     INVALID_ORCHESTRATION: '请检查编排名称、步骤字段和延迟。',
     ORCHESTRATION_NOT_FOUND: '编排不存在或已被删除。',
-    UNSUPPORTED_STEP: '当前版本还不能执行滑动、AI 填写或接口请求步骤。',
+    UNSUPPORTED_STEP: '当前版本还不能执行滑动或 AI 填写步骤。',
+    REQUEST_SOURCE_EMPTY: '请求步骤还没有可执行的 JS。',
+    MISSING_INPUT: '请求步骤缺少必填输入参数，请在编辑器中填写后重试。',
+    INVALID_INPUT: '请求输入参数类型不正确。',
+    REQUEST_STEP_FAILED: '请求步骤执行失败，请查看运行日志。',
     UNSUPPORTED_LOCATOR: '这个步骤没有可用的 CSS 或 XPath 选择器，请重新拾取控件。',
     INVALID_URL: '跳转步骤的 URL 无效。',
     ENCRYPTION_UNAVAILABLE: '本机安全存储不可用，无法加密保存或读取填写值。',
@@ -889,13 +893,25 @@ module.exports = function setupStudioWorkbench () {
     updateButtons()
     status('正在执行…')
     try {
-      const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true })
+      const inputValues = {}
+      for (const step of orchestration.steps || []) {
+        if (step.kind !== 'request' || !Array.isArray(step.inputs)) continue
+        const values = {}
+        for (const input of step.inputs) {
+          const value = input.secret ? requestInputValues.get(step.id + ':' + input.name) : input.defaultValue
+          if (value !== undefined && value !== '') values[input.name] = value
+        }
+        if (Object.keys(values).length) inputValues[step.id] = values
+      }
+      const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues })
       if (result.status === 'SUCCEEDED') {
         status('已执行 ' + result.completed + '/' + result.total + ' 步。', 'success')
       } else {
         const position = result.stepIndex ? '第 ' + result.stepIndex + ' 步' : '步骤 ' + (result.stepId || '?')
         const label = result.stepName ? position + '「' + result.stepName + '」' : position
-        status(label + '失败：' + (errors[result.code] || result.code), 'error')
+        const reason = errors[result.code] || result.message || result.code
+        const input = result.input ? '（参数：' + result.input + '）' : ''
+        status(label + '失败：' + reason + input, 'error')
       }
     } catch (error) {
       status(errors[error.message] || error.message, 'error')
