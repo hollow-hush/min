@@ -250,7 +250,6 @@ module.exports = function setupStudioWorkbench () {
   let captureMessages = []
   let captureGenerated = ''
   let captureGeneratedInputs = []
-  const requestInputValues = new Map()
   let captureAnalyzing = false
   let demo
   let demoChat = false
@@ -774,25 +773,18 @@ module.exports = function setupStudioWorkbench () {
             const label = document.createElement('span')
             label.textContent = input.name + (input.required ? ' *' : '')
             let control
-            const key = step.id + ':' + input.name
             if (input.type === 'boolean') {
               control = document.createElement('input')
               control.type = 'checkbox'
-              control.checked = input.secret ? requestInputValues.get(key) === 'true' : input.defaultValue === 'true'
-              control.addEventListener('change', () => {
-                if (input.secret) requestInputValues.set(key, control.checked ? 'true' : 'false')
-                else input.defaultValue = control.checked ? 'true' : 'false'
-              })
+              control.checked = input.defaultValue === 'true'
+              control.addEventListener('change', () => { input.defaultValue = control.checked ? 'true' : 'false' })
             } else {
               control = document.createElement('input')
               control.type = input.type === 'number' ? 'number' : input.secret ? 'password' : 'text'
               if (input.type === 'number') { control.min = '0'; control.step = 'any' }
-              control.value = input.secret ? (requestInputValues.get(key) || '') : (input.defaultValue || '')
-              if (input.secret) control.placeholder = '运行时填写，不保存'
-              control.addEventListener('input', () => {
-                if (input.secret) requestInputValues.set(key, control.value)
-                else input.defaultValue = control.value
-              })
+              control.value = input.defaultValue || ''
+              if (input.secret) control.placeholder = '敏感参数，随编排保存'
+              control.addEventListener('input', () => { input.defaultValue = control.value })
             }
             const description = document.createElement('small')
             description.textContent = input.description || '未提供说明'
@@ -801,7 +793,7 @@ module.exports = function setupStudioWorkbench () {
           }
           const inputNote = document.createElement('small')
           inputNote.className = 'studio-orchestration-inputs-note'
-          inputNote.textContent = '这些值会作为 ctx.inputs 传入请求 JS；敏感参数不保存。'
+          inputNote.textContent = '这些值会作为 ctx.inputs 传入请求 JS，并随编排保存。'
           inputSection.append(inputNote)
           grid.append(inputSection)
         }
@@ -899,7 +891,7 @@ module.exports = function setupStudioWorkbench () {
         if (step.kind !== 'request' || !Array.isArray(step.inputs)) continue
         const values = {}
         for (const input of step.inputs) {
-          const value = input.secret ? requestInputValues.get(step.id + ':' + input.name) : input.defaultValue
+          const value = input.defaultValue
           if (value !== undefined && value !== '') values[input.name] = value
         }
         if (Object.keys(values).length) inputValues[step.id] = values
