@@ -1724,14 +1724,25 @@ module.exports = function setupStudioWorkbench () {
     return bubble
   }
 
+  let autoResumeRunId = ''
+
   function render (snapshot) {
     if (snapshot.runId === run?.runId && snapshot.eventSeq < run.eventSeq) return
     run = snapshot
+    if (snapshot.status !== 'WAITING_USER') autoResumeRunId = ''
     get('studio-network').hidden = !snapshot.networkEnabled
     status.dataset.state = snapshot.status
     panel.dataset.state = snapshot.status
     const needsResume = snapshot.status === 'WAITING_USER' && !snapshot.waiting
-    status.textContent = needsResume ? '等待继续' : (labels[snapshot.status] || snapshot.status)
+    if (needsResume && autoResumeRunId !== snapshot.runId) {
+      autoResumeRunId = snapshot.runId
+      setTimeout(() => {
+        invoke('command-run', { runId: snapshot.runId, command: 'resume' })
+          .then(next => { if (next) render(next) })
+          .catch(error => { status.textContent = errors[error.message] || error.message })
+      }, 0)
+    }
+    status.textContent = needsResume ? '正在跟随当前页面…' : (labels[snapshot.status] || snapshot.status)
     if (snapshot.skill) {
       status.textContent = snapshot.skill.id + ' · ' + snapshot.skill.version + ' · ' + (needsResume ? '等待继续' : (labels[snapshot.status] || snapshot.status))
       if (skillTrial?.runId === snapshot.runId && snapshot.status === 'SUCCEEDED') skillTrial.passed = true
@@ -1978,7 +1989,7 @@ module.exports = function setupStudioWorkbench () {
     const waiting = get('studio-agent-waiting')
     const wasHidden = waiting.hidden
     waiting.replaceChildren()
-    waiting.hidden = !snapshot.waiting && !needsResume
+    waiting.hidden = !snapshot.waiting
     if (snapshot.waiting) {
       const approval = snapshot.waiting
       waiting.dataset.kind = approval.kind || 'action'
