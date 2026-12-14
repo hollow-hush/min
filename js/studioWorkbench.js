@@ -21,6 +21,11 @@ module.exports = function setupStudioWorkbench () {
   const logSettingsGroup = get('studio-settings-logs')
   const main = get('studio-agent-main')
   const agentContent = document.querySelector('.studio-agent-content')
+  const orchestrationInputDialog = get('studio-orchestration-input')
+  const orchestrationInputQuestion = get('studio-orchestration-input-question')
+  const orchestrationInputValue = get('studio-orchestration-input-value')
+  const orchestrationInputConfirm = get('studio-orchestration-input-confirm')
+  const orchestrationInputCancel = get('studio-orchestration-input-cancel')
   const settings = get('studio-settings')
   const settingsButton = get('studio-open-settings')
   const settingsBack = get('studio-settings-back')
@@ -1726,6 +1731,41 @@ module.exports = function setupStudioWorkbench () {
 
   let autoResumeRunId = ''
 
+  let pendingOrchestrationInput = null
+
+  function showOrchestrationInput (event) {
+    const needs = event?.needsInput
+    if (!needs || !event.runId) return
+    if (pendingOrchestrationInput?.id === needs.id) return
+    pendingOrchestrationInput = { id: needs.id, runId: event.runId, stepId: needs.stepId }
+    orchestrationInputQuestion.textContent = needs.question || 'AI 无法推断这个字段，请填写后继续。'
+    orchestrationInputValue.type = /密码|password|token|secret/i.test(String(needs.question || '')) ? 'password' : 'text'
+    orchestrationInputValue.value = ''
+    orchestrationInputDialog.hidden = false
+    orchestrationInputValue.focus()
+  }
+
+  function closeOrchestrationInput () {
+    orchestrationInputDialog.hidden = true
+    pendingOrchestrationInput = null
+  }
+
+  async function submitOrchestrationInput (cancel = false) {
+    const pending = pendingOrchestrationInput
+    if (!pending) return
+    if (!cancel && !orchestrationInputValue.value.trim()) {
+      orchestrationInputValue.focus()
+      return
+    }
+    closeOrchestrationInput()
+    try {
+      await invoke('resume-orchestration', { runId: pending.runId, ...(cancel ? { cancel: true } : { value: orchestrationInputValue.value }) })
+      if (run?.runId === pending.runId) refresh(pending.runId).catch(() => {})
+    } catch (error) {
+      status.textContent = errors[error.message] || error.message
+    }
+  }
+
   function render (snapshot) {
     if (snapshot.runId === run?.runId && snapshot.eventSeq < run.eventSeq) return
     run = snapshot
@@ -2229,6 +2269,12 @@ module.exports = function setupStudioWorkbench () {
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
   orchestrationSave.addEventListener('click', () => request(saveOrchestration))
   orchestrationRun.addEventListener('click', () => runOrchestration())
+  orchestrationInputConfirm.addEventListener('click', () => submitOrchestrationInput())
+  orchestrationInputCancel.addEventListener('click', () => submitOrchestrationInput(true))
+  orchestrationInputValue.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); submitOrchestrationInput() }
+    else if (event.key === 'Escape') { event.preventDefault(); submitOrchestrationInput(true) }
+  })
   orchestrationDelete.addEventListener('click', () => request(deleteCurrentOrchestration))
   orchestrationName.addEventListener('input', () => { orchestration.name = orchestrationName.value })
   modelSettingsButton.addEventListener('click', openModelSettings)
@@ -3301,6 +3347,7 @@ module.exports = function setupStudioWorkbench () {
 
   ipc.on('studio-orchestration-progress', (_event, event) => {
     if (!panel.hidden && run?.runId === event?.runId) refresh(run.runId)
+    if (!panel.hidden) showOrchestrationInput(event)
   })
 
   ensureSelection().catch(() => {})
