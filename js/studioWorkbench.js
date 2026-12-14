@@ -112,6 +112,7 @@ module.exports = function setupStudioWorkbench () {
     MISSING_INPUT: '请求步骤缺少必填输入参数，请在编辑器中填写后重试。',
     INVALID_INPUT: '请求输入参数类型不正确。',
     REQUEST_STEP_FAILED: '请求步骤执行失败，请查看运行日志。',
+    NATIVE_REQUEST_UNAVAILABLE: '当前环境不支持请求会话桥接。',
     UNSUPPORTED_LOCATOR: '这个步骤没有可用的 CSS 或 XPath 选择器，请重新拾取控件。',
     INVALID_URL: '跳转步骤的 URL 无效。',
     ENCRYPTION_UNAVAILABLE: '本机安全存储不可用，无法加密保存或读取填写值。',
