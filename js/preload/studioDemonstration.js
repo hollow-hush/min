@@ -405,9 +405,9 @@
   }
 
   function pickerStart (data) {
-    if (!data || typeof data.token !== 'string' || !data.token || typeof data.origin !== 'string') return
+    if (!data || typeof data.token !== 'string' || !data.token) return
     try {
-      if (window.top !== window || new URL(data.origin).origin !== location.origin) return
+      if (window.top !== window) return
     } catch (_) { return }
     pickerStop()
     var overlay = document.createElement('div')

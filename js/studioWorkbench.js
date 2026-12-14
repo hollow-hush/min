@@ -3236,7 +3236,7 @@ module.exports = function setupStudioWorkbench () {
   ipc.on('studio-picker:selected', (_event, payload) => {
     const step = pickerTarget
     pickerTarget = null
-    if (!step || !selection || !orchestration.steps.includes(step) || !payload || payload.origin !== selection.origin) return
+    if (!step || !selection || !orchestration.steps.includes(step) || !payload) return
     const css = typeof payload.css === 'string' ? payload.css.slice(0, 640) : ''
     const xpath = typeof payload.xpath === 'string' ? payload.xpath.slice(0, 640) : ''
     if (!css && !xpath) {
