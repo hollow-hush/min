@@ -66,6 +66,8 @@ module.exports = function setupStudioWorkbench () {
   const captureApply = get('studio-capture-apply')
   const captureJsBox = get('studio-capture-js-box')
   const captureJs = get('studio-capture-js')
+  const captureInputsPreview = get('studio-capture-inputs-preview')
+  const captureInputsList = get('studio-capture-inputs-list')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -241,6 +243,8 @@ module.exports = function setupStudioWorkbench () {
   let capturePendingIndex = -1
   let captureMessages = []
   let captureGenerated = ''
+  let captureGeneratedInputs = []
+  const requestInputValues = new Map()
   let captureAnalyzing = false
   let demo
   let demoChat = false
@@ -565,7 +569,7 @@ module.exports = function setupStudioWorkbench () {
       mode: 'manual', value: '', sensitive: false })
     if (kind === 'navigate') return Object.assign(base, { url: previous?.url || '' })
     if (kind === 'swipe') return Object.assign(base, { direction: 'down', distance: 300, durationMs: 300 })
-    return Object.assign(base, { source: '', requestDelay: { minMs: 200, maxMs: 800 }, outputs: [] })
+    return Object.assign(base, { source: '', requestDelay: { minMs: 200, maxMs: 800 }, outputs: [], inputs: [] })
   }
 
   function orchestrationInput (type, value, onInput, options = {}) {
@@ -746,6 +750,55 @@ module.exports = function setupStudioWorkbench () {
         grid.append(captureNote)
         grid.append(orchestrationLabel('请求 JS', orchestrationTextArea(step.source, value => { step.source = value },
           '由接口请求分析生成或手动编辑'), true))
+        if (step.inputs === undefined) step.inputs = []
+        if (!step.inputs.length) {
+          const inputNote = document.createElement('p')
+          inputNote.className = 'studio-orchestration-capture-note'
+          inputNote.textContent = '捕获并由 LLM 分析、应用后，这里会生成输入参数。'
+          grid.append(inputNote)
+        } else {
+          const inputSection = document.createElement('div')
+          inputSection.className = 'studio-orchestration-inputs'
+          const inputTitle = document.createElement('strong')
+          inputTitle.textContent = '输入参数'
+          inputSection.append(inputTitle)
+          for (const input of step.inputs) {
+            const field = document.createElement('label')
+            field.className = 'studio-orchestration-input-field'
+            const label = document.createElement('span')
+            label.textContent = input.name + (input.required ? ' *' : '')
+            let control
+            const key = step.id + ':' + input.name
+            if (input.type === 'boolean') {
+              control = document.createElement('input')
+              control.type = 'checkbox'
+              control.checked = input.secret ? requestInputValues.get(key) === 'true' : input.defaultValue === 'true'
+              control.addEventListener('change', () => {
+                if (input.secret) requestInputValues.set(key, control.checked ? 'true' : 'false')
+                else input.defaultValue = control.checked ? 'true' : 'false'
+              })
+            } else {
+              control = document.createElement('input')
+              control.type = input.type === 'number' ? 'number' : input.secret ? 'password' : 'text'
+              if (input.type === 'number') { control.min = '0'; control.step = 'any' }
+              control.value = input.secret ? (requestInputValues.get(key) || '') : (input.defaultValue || '')
+              if (input.secret) control.placeholder = '运行时填写，不保存'
+              control.addEventListener('input', () => {
+                if (input.secret) requestInputValues.set(key, control.value)
+                else input.defaultValue = control.value
+              })
+            }
+            const description = document.createElement('small')
+            description.textContent = input.description || '未提供说明'
+            field.append(label, control, description)
+            inputSection.append(field)
+          }
+          const inputNote = document.createElement('small')
+          inputNote.className = 'studio-orchestration-inputs-note'
+          inputNote.textContent = '这些值会作为 ctx.inputs 传入请求 JS；敏感参数不保存。'
+          inputSection.append(inputNote)
+          grid.append(inputSection)
+        }
         grid.append(orchestrationLabel('随机最小延迟（ms）', orchestrationInput('number', step.requestDelay?.minMs ?? 0,
           value => { step.requestDelay.minMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
         grid.append(orchestrationLabel('随机最大延迟（ms）', orchestrationInput('number', step.requestDelay?.maxMs ?? 0,
@@ -1204,6 +1257,8 @@ module.exports = function setupStudioWorkbench () {
     captureExcludedStatic = 0
     captureMessages = []
     captureGenerated = ''
+    captureGeneratedInputs = []
+    renderCaptureInputs()
     captureQuestion.value = ''
     captureJs.value = ''
     captureJsBox.hidden = true
@@ -1245,6 +1300,8 @@ module.exports = function setupStudioWorkbench () {
       captureCurlAll = ''
       captureExcludedStatic = 0
       captureGenerated = ''
+      captureGeneratedInputs = []
+      renderCaptureInputs()
       captureJs.value = ''
       captureJsBox.hidden = true
       renderCaptureRequests()
@@ -1304,6 +1361,8 @@ module.exports = function setupStudioWorkbench () {
       captureCurlAll = ''
       captureExcludedStatic = 0
       captureGenerated = ''
+      captureGeneratedInputs = []
+      renderCaptureInputs()
       captureJs.value = ''
       captureJsBox.hidden = true
       renderCaptureRequests()
@@ -1313,6 +1372,33 @@ module.exports = function setupStudioWorkbench () {
     } finally {
       captureBusy = false
       updateCaptureButtons()
+    }
+  }
+
+  function renderCaptureInputs () {
+    captureInputsList.replaceChildren()
+    if (!captureGenerated) {
+      captureInputsPreview.hidden = true
+      return
+    }
+    captureInputsPreview.hidden = false
+    if (!captureGeneratedInputs.length) {
+      const empty = document.createElement('li')
+      empty.className = 'studio-capture-inputs-empty'
+      empty.textContent = '没有识别到需要用户填写的参数。'
+      captureInputsList.append(empty)
+      return
+    }
+    for (const input of captureGeneratedInputs) {
+      const item = document.createElement('li')
+      const name = document.createElement('strong')
+      name.textContent = input.name
+      const description = document.createElement('span')
+      description.textContent = input.description || '未提供说明'
+      const meta = document.createElement('em')
+      meta.textContent = [input.required ? '必填' : '可选', input.secret ? '敏感' : ''].filter(Boolean).join(' · ')
+      item.append(name, description, meta)
+      captureInputsList.append(item)
     }
   }
 
@@ -1421,10 +1507,14 @@ module.exports = function setupStudioWorkbench () {
         tools: Array.isArray(result.tools) ? result.tools : [], state: 'completed' }
       if (typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
+        captureGeneratedInputs = Array.isArray(result.inputs) ? result.inputs : []
         captureJs.value = result.js
         captureJsBox.hidden = false
-        setCaptureStatus('分析完成，已生成请求 JS；可以继续追问或应用到步骤。', 'success')
+        renderCaptureInputs()
+        setCaptureStatus('分析完成，已生成请求 JS 和输入参数；确认后应用到步骤。', 'success')
       } else {
+        captureGeneratedInputs = []
+        renderCaptureInputs()
         setCaptureStatus('分析完成，但模型没有提交可用的 JS。', '')
       }
       renderCaptureThread()
@@ -1444,8 +1534,9 @@ module.exports = function setupStudioWorkbench () {
   function applyCaptureJs () {
     if (!captureGenerated || !captureStep) return
     captureStep.source = captureGenerated
+    captureStep.inputs = captureGeneratedInputs.map(input => ({ ...input }))
     renderOrchestrationSteps()
-    setCaptureStatus('已应用到请求步骤；返回编排后记得保存。', 'success')
+    setCaptureStatus('已应用请求 JS 和输入参数；返回编排后填写参数并保存。', 'success')
   }
 
   function show (open) {

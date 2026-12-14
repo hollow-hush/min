@@ -3670,3 +3670,98 @@ p.studio-note {
 .studio-capture-selection {
   font-size: 9.5px;
 }
+
+
+.studio-capture-inputs {
+  display: grid;
+  gap: 4px;
+  max-height: 150px;
+  padding: 7px;
+  overflow: auto;
+  background: var(--studio-bg);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+}
+.studio-capture-inputs > strong {
+  color: var(--studio-ink-soft);
+  font-size: 9.5px;
+}
+.studio-capture-inputs ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-capture-inputs li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: baseline;
+  color: var(--studio-muted);
+  font-size: 9px;
+}
+.studio-capture-inputs li strong {
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+}
+.studio-capture-inputs li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-capture-inputs li em {
+  color: var(--studio-accent);
+  font-size: 8px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.studio-capture-inputs-empty {
+  display: block !important;
+  color: var(--studio-muted) !important;
+  font-size: 9px !important;
+}
+.studio-orchestration-inputs {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--studio-bg);
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+}
+.studio-orchestration-inputs > strong {
+  color: var(--studio-ink-soft);
+  font-size: 10px;
+}
+.studio-orchestration-input-field {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+}
+.studio-orchestration-input-field > span {
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 9.5px;
+}
+.studio-orchestration-input-field > input {
+  min-width: 0;
+  padding: 4px 6px;
+  color: var(--studio-ink);
+  font-size: 10px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 5px;
+}
+.studio-orchestration-input-field > small {
+  grid-column: 2;
+  color: var(--studio-muted);
+  font-size: 8.5px;
+  line-height: 1.35;
+}
+.studio-orchestration-inputs-note {
+  color: var(--studio-muted);
+  font-size: 8.5px;
+  line-height: 1.4;
+}
