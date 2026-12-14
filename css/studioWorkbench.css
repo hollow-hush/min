@@ -3808,3 +3808,61 @@ p.studio-note {
 .studio-capture-scroll > * {
   min-width: 0;
 }
+
+
+.studio-orchestration-progress {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+}
+.studio-orchestration-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--studio-ink-soft);
+  font-size: 10px;
+}
+.studio-orchestration-progress-head strong {
+  font-weight: 600;
+}
+.studio-orchestration-progress-head span {
+  color: var(--studio-muted);
+  font-size: 9px;
+}
+.studio-orchestration-progress ol {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-orchestration-progress li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: baseline;
+  color: var(--studio-ink-soft);
+  font-size: 9.5px;
+}
+.studio-orchestration-progress-marker {
+  color: var(--studio-muted);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+}
+.studio-orchestration-progress li[data-state="RUNNING"] .studio-orchestration-progress-marker {
+  color: var(--studio-accent);
+}
+.studio-orchestration-progress li[data-state="SUCCEEDED"] .studio-orchestration-progress-marker {
+  color: var(--studio-ok);
+}
+.studio-orchestration-progress li[data-state="FAILED"] .studio-orchestration-progress-marker {
+  color: var(--studio-danger);
+}
+.studio-orchestration-progress-state {
+  color: var(--studio-muted);
+  font-size: 8.5px;
+}

@@ -1892,6 +1892,35 @@ module.exports = function setupStudioWorkbench () {
       }
       bubble.append(timeline)
     }
+    if (snapshot.orchestration) {
+      const progress = snapshot.orchestration
+      const card = document.createElement('div')
+      card.className = 'studio-orchestration-progress'
+      const head = document.createElement('div')
+      head.className = 'studio-orchestration-progress-head'
+      const title = document.createElement('strong')
+      title.textContent = '编排：' + progress.name
+      const state = document.createElement('span')
+      state.textContent = ({ RUNNING: '执行中', SUCCEEDED: '完成', FAILED: '失败', NEEDS_INPUT: '等待输入' })[progress.status] || progress.status
+      head.append(title, state)
+      const list = document.createElement('ol')
+      for (const step of progress.steps) {
+        const row = document.createElement('li')
+        row.dataset.state = step.status
+        const marker = document.createElement('span')
+        marker.className = 'studio-orchestration-progress-marker'
+        marker.textContent = step.status === 'SUCCEEDED' ? '✓' : step.status === 'RUNNING' ? '▶' : step.status === 'FAILED' ? '×' : step.status === 'NEEDS_INPUT' ? '?' : '○'
+        const label = document.createElement('span')
+        label.textContent = step.index + '. ' + step.name
+        const status = document.createElement('span')
+        status.className = 'studio-orchestration-progress-state'
+        status.textContent = step.status === 'SUCCEEDED' ? '完成' : step.status === 'RUNNING' ? '执行中' : step.status === 'FAILED' ? '失败' : step.status === 'NEEDS_INPUT' ? '等待输入' : '等待'
+        row.append(marker, label, status)
+        list.append(row)
+      }
+      card.append(head, list)
+      bubble.append(card)
+    }
     if (snapshot.skill && snapshot.result) {
       const output = document.createElement('pre')
       output.className = 'studio-code'
@@ -3257,6 +3286,10 @@ module.exports = function setupStudioWorkbench () {
 
   ipc.on('workbench:run-event', (_event, event) => {
     if (!panel.hidden && run?.runId === event.runId && event.eventSeq > run.eventSeq) refresh(run.runId)
+  })
+
+  ipc.on('studio-orchestration-progress', (_event, event) => {
+    if (!panel.hidden && run?.runId === event?.runId) refresh(run.runId)
   })
 
   ensureSelection().catch(() => {})
