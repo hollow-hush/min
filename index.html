@@ -317,7 +317,6 @@
               <p>在页面里完成一次操作，停止后选择起点 R1。捕获请求会加密保存，分析结束后丢弃。</p>
             </div>
           </header>
-          <p id="studio-capture-status" class="studio-settings-status" role="status" hidden></p>
           <div class="studio-capture-actions">
             <button id="studio-capture-start" class="studio-button studio-button-primary" type="button">开始捕获</button>
             <button id="studio-capture-stop" class="studio-button studio-button-secondary" type="button" hidden>停止捕获</button>
@@ -354,7 +353,9 @@
             <div class="studio-capture-empty">还没有捕获请求。</div>
           </div>
           </div>
+          <p id="studio-capture-status" class="studio-settings-status" role="status" hidden></p>
           <section class="studio-capture-chat">
+            <div id="studio-capture-chat-resize" class="studio-capture-chat-resize" role="separator" aria-orientation="horizontal" aria-label="拖动调整 LLM 分析区域高度" tabindex="0"></div>
             <div class="studio-capture-chat-head">
               <strong>LLM 分析</strong>
               <span id="studio-capture-model-label"></span>

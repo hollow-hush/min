@@ -3169,6 +3169,7 @@ p.studio-note {
   align-content: start;
   min-width: 0;
   padding-bottom: 18px;
+  position: relative;
 }
 .studio-capture-head {
   padding-top: 12px;
@@ -3406,10 +3407,11 @@ p.studio-note {
 
 
 .studio-capture-chat {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 7px;
   min-width: 0;
-  padding: 9px;
+  padding: 0 9px 9px;
   background: var(--studio-surface);
   border: 1px solid var(--studio-line);
   border-radius: 8px;
@@ -3633,7 +3635,6 @@ p.studio-note {
   position: sticky;
   z-index: 4;
   bottom: 0;
-  grid-template-rows: auto minmax(88px, 1fr) auto auto auto;
   max-height: min(58vh, 620px);
   overflow: hidden;
   background: var(--studio-surface);
@@ -3822,9 +3823,11 @@ p.studio-note {
   position: relative;
   bottom: auto;
   height: min(42vh, 430px);
-  min-height: 220px;
+  min-height: 180px;
   max-height: none;
   margin: 0 14px;
+  padding: 0 9px 9px;
+  overflow: auto;
 }
 
 
@@ -4177,4 +4180,80 @@ p.studio-note {
 }
 .studio-orchestration-progress .studio-orchestration-progress-state {
   font-size: 9.5px;
+}
+
+/* Resizable LLM analysis area and opaque capture status toast. */
+.studio-capture-chat > * {
+  flex: 0 0 auto;
+}
+.studio-capture-chat > .studio-capture-thread {
+  flex: 1 1 120px;
+  min-height: 88px;
+  max-height: none;
+  overflow: auto;
+}
+.studio-capture-chat-resize {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  margin: 0 -9px;
+  padding-top: 2px;
+  background: var(--studio-surface);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.studio-capture-chat-resize::after {
+  content: "";
+  width: 46px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--studio-faint);
+  transition: background-color 0.16s ease;
+}
+.studio-capture-chat-resize:is(:hover, :focus-visible, :active)::after {
+  background: var(--studio-accent);
+}
+.studio-capture-chat-resize:focus-visible {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+#studio-capture-status {
+  position: absolute;
+  z-index: 20;
+  top: 48px;
+  left: 14px;
+  right: 14px;
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--studio-ink);
+  font-size: 10.5px;
+  line-height: 1.45;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line-strong);
+  border-left: 3px solid var(--studio-accent);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(38, 30, 19, 0.2);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+#studio-capture-status[data-tone="success"] {
+  color: var(--studio-ok);
+  background: var(--studio-surface);
+  border-color: var(--studio-ok-line);
+  border-left-color: var(--studio-ok);
+}
+#studio-capture-status[data-tone="error"] {
+  color: var(--studio-danger);
+  background: var(--studio-surface);
+  border-color: var(--studio-danger);
+  border-left-color: var(--studio-danger);
+}
+#studio-capture-status[hidden] {
+  display: none;
 }

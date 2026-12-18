@@ -81,6 +81,8 @@ module.exports = function setupStudioWorkbench () {
   const captureTestRun = get('studio-capture-test-run')
   const captureTestRepair = get('studio-capture-test-repair')
   const captureTestResult = get('studio-capture-test-result')
+  const captureChat = capturePanel.querySelector('.studio-capture-chat')
+  const captureChatResize = get('studio-capture-chat-resize')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -269,6 +271,8 @@ module.exports = function setupStudioWorkbench () {
   let captureTestRunning = false
   let captureTestValues = {}
   let captureTestError = ''
+  let captureChatHeight = null
+  let captureChatDrag = null
   let demo
   let demoChat = false
   let skillDraft
@@ -1096,6 +1100,49 @@ module.exports = function setupStudioWorkbench () {
       : '未选择模型'
   }
 
+  const captureChatMinHeight = 160
+  function captureChatMaxHeight () {
+    return Math.max(captureChatMinHeight + 80, Math.round(capturePanel.clientHeight - 56))
+  }
+
+  function applyCaptureChatHeight (height, persist = false) {
+    if (!captureChat) return
+    const value = Math.max(captureChatMinHeight, Math.min(captureChatMaxHeight(), Math.round(Number(height) || 0)))
+    captureChatHeight = value
+    captureChat.style.height = value + 'px'
+    captureChatResize.setAttribute('aria-valuemin', String(captureChatMinHeight))
+    captureChatResize.setAttribute('aria-valuemax', String(captureChatMaxHeight()))
+    captureChatResize.setAttribute('aria-valuenow', String(value))
+    if (persist) {
+      try { localStorage.setItem('studio-capture-chat-height', String(value)) } catch { /* Preferences are optional. */ }
+    }
+  }
+
+  function restoreCaptureChatHeight () {
+    if (!captureChat || !captureChatResize) return
+    let saved = null
+    try { saved = Number(localStorage.getItem('studio-capture-chat-height')) } catch { /* Preferences are optional. */ }
+    if (Number.isFinite(saved) && saved >= captureChatMinHeight) captureChatHeight = saved
+    requestAnimationFrame(() => {
+      if (capturePanel.hidden || !captureChat) return
+      if (captureChatHeight !== null) applyCaptureChatHeight(captureChatHeight)
+      else {
+        captureChatResize.setAttribute('aria-valuemin', String(captureChatMinHeight))
+        captureChatResize.setAttribute('aria-valuemax', String(captureChatMaxHeight()))
+        captureChatResize.setAttribute('aria-valuenow', String(Math.round(captureChat.getBoundingClientRect().height)))
+      }
+    })
+  }
+
+  function syncCaptureChatHeight () {
+    if (capturePanel.hidden || !captureChat || !captureChatResize) return
+    if (captureChatHeight !== null) applyCaptureChatHeight(captureChat.getBoundingClientRect().height)
+    else {
+      captureChatResize.setAttribute('aria-valuemax', String(captureChatMaxHeight()))
+      captureChatResize.setAttribute('aria-valuenow', String(Math.round(captureChat.getBoundingClientRect().height)))
+    }
+  }
+
   function capturePath (value) {
     try {
       const url = new URL(value)
@@ -1348,6 +1395,7 @@ module.exports = function setupStudioWorkbench () {
     renderCaptureThread()
     orchestrationPanel.hidden = true
     capturePanel.hidden = false
+    restoreCaptureChatHeight()
     agentContent.classList.add('capture-active')
     capturePanel.classList.remove('details-collapsed')
     captureToggleDetail.textContent = '收起详情'
@@ -2545,6 +2593,36 @@ module.exports = function setupStudioWorkbench () {
   captureTestRun.addEventListener('click', () => { runCaptureTest().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureTestRepair.addEventListener('click', () => repairCaptureTest())
   captureApply.addEventListener('click', applyCaptureJs)
+  if (captureChat && captureChatResize) {
+    captureChatResize.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return
+      event.preventDefault()
+      captureChatResize.focus()
+      captureChatDrag = { pointerId: event.pointerId, startY: event.clientY, startHeight: captureChat.getBoundingClientRect().height }
+      captureChatResize.setPointerCapture(event.pointerId)
+    })
+    captureChatResize.addEventListener('pointermove', event => {
+      if (!captureChatDrag || !captureChatResize.hasPointerCapture(captureChatDrag.pointerId)) return
+      applyCaptureChatHeight(captureChatDrag.startHeight + (captureChatDrag.startY - event.clientY))
+    })
+    const finishCaptureChatDrag = () => {
+      if (!captureChatDrag) return
+      captureChatDrag = null
+      applyCaptureChatHeight(captureChat.getBoundingClientRect().height, true)
+    }
+    captureChatResize.addEventListener('pointerup', finishCaptureChatDrag)
+    captureChatResize.addEventListener('pointercancel', finishCaptureChatDrag)
+    captureChatResize.addEventListener('lostpointercapture', finishCaptureChatDrag)
+    captureChatResize.addEventListener('keydown', event => {
+      if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+      event.preventDefault()
+      const current = captureChat.getBoundingClientRect().height
+      if (event.key === 'ArrowUp') applyCaptureChatHeight(current + 24, true)
+      else if (event.key === 'ArrowDown') applyCaptureChatHeight(current - 24, true)
+      else if (event.key === 'Home') applyCaptureChatHeight(captureChatMinHeight, true)
+      else applyCaptureChatHeight(captureChatMaxHeight(), true)
+    })
+  }
   orchestrationNew.addEventListener('click', () => newOrchestration())
   orchestrationToList.addEventListener('click', () => showOrchestrationListView())
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
@@ -2571,6 +2649,7 @@ module.exports = function setupStudioWorkbench () {
     }
   })
   window.addEventListener('resize', resizePanel)
+  window.addEventListener('resize', syncCaptureChatHeight)
   function updateGoalCount () {
     get('studio-goal-count').textContent = goal.value.length + ' / 2000'
   }
