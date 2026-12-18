@@ -357,36 +357,44 @@
           <section class="studio-capture-chat">
             <div id="studio-capture-chat-resize" class="studio-capture-chat-resize" role="separator" aria-orientation="horizontal" aria-label="拖动调整 LLM 分析区域高度" tabindex="0"></div>
             <div class="studio-capture-chat-head">
-              <strong>LLM 分析</strong>
+              <div class="studio-capture-tabs" role="tablist" aria-label="LLM 分析视图">
+                <button id="studio-capture-tab-chat" class="studio-capture-tab" type="button" role="tab" aria-selected="true" aria-controls="studio-capture-view-chat">对话</button>
+                <button id="studio-capture-tab-result" class="studio-capture-tab" type="button" role="tab" aria-selected="false" aria-controls="studio-capture-view-result">结果</button>
+              </div>
               <span id="studio-capture-model-label"></span>
             </div>
-            <div id="studio-capture-thread" class="studio-capture-thread"></div>
-            <textarea id="studio-capture-question" rows="3" placeholder="例如：分析 R1 开始的请求链，生成取数 JS；说明签名和输出。"></textarea>
-            <div class="studio-capture-chat-actions">
-              <button id="studio-capture-analyze" class="studio-button studio-button-primary studio-button-small" type="button">分析</button>
-              <button id="studio-capture-apply" class="studio-button studio-button-secondary studio-button-small" type="button" disabled>应用到步骤</button>
-            </div>
-            <div id="studio-capture-inputs-preview" class="studio-capture-inputs" hidden>
-              <strong>识别到的输入参数</strong>
-              <ul id="studio-capture-inputs-list"></ul>
-            </div>
-            <div id="studio-capture-analysis" class="studio-capture-analysis" hidden>
-              <strong>请求分析结果</strong>
-              <div id="studio-capture-analysis-body"></div>
-            </div>
-            <section id="studio-capture-test" class="studio-capture-test" hidden>
-              <strong>测试执行</strong>
-              <div id="studio-capture-test-inputs" class="studio-capture-test-inputs"></div>
-              <div class="studio-capture-test-actions">
-                <button id="studio-capture-test-run" class="studio-button studio-button-secondary studio-button-small" type="button">测试执行</button>
-                <button id="studio-capture-test-repair" class="studio-button studio-button-secondary studio-button-small" type="button" hidden>让 LLM 修复</button>
+            <div id="studio-capture-view-chat" class="studio-capture-view studio-capture-view-chat" role="tabpanel" aria-labelledby="studio-capture-tab-chat">
+              <div id="studio-capture-thread" class="studio-capture-thread"></div>
+              <textarea id="studio-capture-question" rows="3" placeholder="例如：分析 R1 开始的请求链，生成取数 JS；说明签名和输出。"></textarea>
+              <div class="studio-capture-chat-actions">
+                <button id="studio-capture-analyze" class="studio-button studio-button-primary studio-button-small" type="button">分析</button>
               </div>
-              <pre id="studio-capture-test-result" class="studio-capture-test-result" hidden></pre>
-            </section>
-            <details id="studio-capture-js-box" class="studio-capture-js-box" hidden>
-              <summary>生成的请求 JS</summary>
-              <textarea id="studio-capture-js" rows="8" spellcheck="false"></textarea>
-            </details>
+            </div>
+            <div id="studio-capture-view-result" class="studio-capture-view studio-capture-view-result" role="tabpanel" aria-labelledby="studio-capture-tab-result" hidden>
+              <div id="studio-capture-result-scroll" class="studio-capture-result-scroll">
+                <div id="studio-capture-result-empty" class="studio-capture-empty">分析完成后在这里查看参数、测试执行和生成的 JS。</div>
+                <div id="studio-capture-analysis" class="studio-capture-analysis" hidden>
+                  <strong>请求分析结果</strong>
+                  <div id="studio-capture-analysis-body"></div>
+                </div>
+                <section id="studio-capture-test" class="studio-capture-test" hidden>
+                  <strong>测试执行</strong>
+                  <div id="studio-capture-test-inputs" class="studio-capture-test-inputs"></div>
+                  <div class="studio-capture-test-actions">
+                    <button id="studio-capture-test-run" class="studio-button studio-button-secondary studio-button-small" type="button">测试执行</button>
+                    <button id="studio-capture-test-repair" class="studio-button studio-button-secondary studio-button-small" type="button" hidden>让 LLM 修复</button>
+                  </div>
+                  <pre id="studio-capture-test-result" class="studio-capture-test-result" hidden></pre>
+                </section>
+                <details id="studio-capture-js-box" class="studio-capture-js-box" hidden>
+                  <summary>生成的请求 JS</summary>
+                  <textarea id="studio-capture-js" rows="8" spellcheck="false"></textarea>
+                </details>
+              </div>
+              <div class="studio-capture-result-actions">
+                <button id="studio-capture-apply" class="studio-button studio-button-primary studio-button-small" type="button" disabled>应用到步骤</button>
+              </div>
+            </div>
           </section>
         </section>
 
@@ -677,11 +685,14 @@
         </div>
       </div>
       <footer class="studio-agent-footer" aria-label="Run controls">
-        <span class="studio-footer-label">运行</span>
+        <div id="studio-run-status" class="studio-run-status" role="status" data-state="READY">
+          <span class="studio-run-ring" aria-hidden="true"></span>
+          <span id="studio-run-status-label">就绪</span>
+        </div>
         <div class="studio-run-controls">
           <button id="studio-agent-pause" class="studio-control" disabled><i class="i carbon:pause" aria-hidden="true"></i><span>暂停</span></button>
           <button id="studio-agent-resume" class="studio-control" disabled><i class="i carbon:play" aria-hidden="true"></i><span>继续</span></button>
-          <button id="studio-agent-cancel" class="studio-control studio-control-danger" disabled><i class="i carbon:stop" aria-hidden="true"></i><span>取消</span></button>
+          <button id="studio-agent-cancel" class="studio-control studio-control-danger" disabled><i class="i carbon:stop" aria-hidden="true"></i><span>结束</span></button>
         </div>
         <span class="studio-footer-hint">Esc</span>
       </footer>

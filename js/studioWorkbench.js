@@ -72,10 +72,13 @@ module.exports = function setupStudioWorkbench () {
   const captureApply = get('studio-capture-apply')
   const captureJsBox = get('studio-capture-js-box')
   const captureJs = get('studio-capture-js')
-  const captureInputsPreview = get('studio-capture-inputs-preview')
-  const captureInputsList = get('studio-capture-inputs-list')
   const captureAnalysis = get('studio-capture-analysis')
   const captureAnalysisBody = get('studio-capture-analysis-body')
+  const captureResultEmpty = get('studio-capture-result-empty')
+  const captureTabChat = get('studio-capture-tab-chat')
+  const captureTabResult = get('studio-capture-tab-result')
+  const captureViewChat = get('studio-capture-view-chat')
+  const captureViewResult = get('studio-capture-view-result')
   const captureTest = get('studio-capture-test')
   const captureTestInputs = get('studio-capture-test-inputs')
   const captureTestRun = get('studio-capture-test-run')
@@ -83,6 +86,8 @@ module.exports = function setupStudioWorkbench () {
   const captureTestResult = get('studio-capture-test-result')
   const captureChat = capturePanel.querySelector('.studio-capture-chat')
   const captureChatResize = get('studio-capture-chat-resize')
+  const runStatus = get('studio-run-status')
+  const runStatusLabel = get('studio-run-status-label')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -273,6 +278,8 @@ module.exports = function setupStudioWorkbench () {
   let captureTestError = ''
   let captureChatHeight = null
   let captureChatDrag = null
+  let captureView = 'chat'
+  let captureAnalysisState = 'READY'
   let demo
   let demoChat = false
   let skillDraft
@@ -1063,6 +1070,7 @@ module.exports = function setupStudioWorkbench () {
       invoke('stop-orchestration-capture', { captureId }).catch(() => {})
       captureActive = false
     }
+    updateCaptureButtons()
   }
 
   function toggleCaptureDetail () {
@@ -1086,7 +1094,7 @@ module.exports = function setupStudioWorkbench () {
     captureSelectAll.disabled = captureBusy || captureActive || !captureItems.length
     captureSelectNone.disabled = captureBusy || captureActive || !captureItems.length
     captureAnalyze.disabled = captureBusy || captureAnalyzing || !captureId || !captureItems.length || !captureSelectedSet.size || !modelSelect.value
-    captureAnalyze.textContent = captureAnalyzing ? '分析中…' : '分析'
+    captureAnalyze.textContent = captureAnalyzing ? (captureAnalysisState === 'PAUSED' ? '已暂停' : '分析中…') : '分析'
     captureApply.disabled = captureAnalyzing || !captureGenerated
     captureTestRun.disabled = captureAnalyzing || captureTestRunning || !captureGenerated
     captureTestRepair.hidden = !captureTestError
@@ -1098,6 +1106,40 @@ module.exports = function setupStudioWorkbench () {
       ? (modelSelect.selectedOptions[0]?.textContent || '当前模型') + ' · ' +
         (limit === -1 ? '轮次不限' : limit + ' 轮') + ' · ' + (budget === -1 ? '预算不限' : '预算 ' + budget)
       : '未选择模型'
+    renderRunFooter()
+  }
+
+  const footerStatusLabels = { READY: '就绪', RUNNING: '运行中', WAITING_USER: '等待输入', PAUSED: '已暂停', SUCCEEDED: '已完成', FAILED: '运行失败', CANCELLED: '已取消', UNKNOWN: '结果未知' }
+  const captureFooterLabels = { READY: '就绪', RUNNING: '分析中', PAUSED: '已暂停', SUCCEEDED: '已完成', FAILED: '分析失败', CANCELLED: '已取消' }
+
+  function renderRunFooter () {
+    if (!runStatus || !runStatusLabel) return
+    const inCapture = !capturePanel.hidden
+    let state = inCapture ? captureAnalysisState : (run?.status || 'READY')
+    let label = inCapture ? (captureFooterLabels[state] || state) : (footerStatusLabels[state] || labels[state] || state)
+    if (inCapture && captureActive) { state = 'RUNNING'; label = '捕获中' }
+    runStatus.dataset.state = state
+    runStatusLabel.textContent = label
+    const pause = get('studio-agent-pause')
+    const resume = get('studio-agent-resume')
+    const cancel = get('studio-agent-cancel')
+    let canPause = false
+    let canResume = false
+    let canCancel = false
+    if (inCapture) {
+      canPause = Boolean(captureId) && captureAnalyzing && captureAnalysisState === 'RUNNING'
+      canResume = Boolean(captureId) && captureAnalyzing && captureAnalysisState === 'PAUSED'
+      canCancel = Boolean(captureId) && captureAnalyzing && ['RUNNING', 'PAUSED'].includes(captureAnalysisState)
+    } else {
+      const stateName = run?.status
+      canPause = !requestPending && Boolean(run) && !run.persisted && stateName === 'RUNNING'
+      canResume = !requestPending && Boolean(run) && stateName === 'PAUSED' && !run.waiting
+      canCancel = !requestPending && Boolean(run) && ['RUNNING', 'READY', 'PAUSED', 'WAITING_USER'].includes(stateName)
+    }
+    for (const [button, visible] of [[pause, canPause], [resume, canResume], [cancel, canCancel]]) {
+      button.hidden = !visible
+      button.disabled = !visible
+    }
   }
 
   const captureChatMinHeight = 160
@@ -1350,6 +1392,8 @@ module.exports = function setupStudioWorkbench () {
         captureGeneratedAnalysis = null
         captureTestValues = {}
         captureTestError = ''
+        captureAnalysisState = 'READY'
+        setCaptureView('chat')
         setCaptureStatus('已保存捕获 · ' + captureItems.length + ' 个请求' +
           (captureExcludedStatic ? '，过滤 ' + captureExcludedStatic + ' 个静态资源' : '') + '。', 'success')
         renderCaptureRequests()
@@ -1388,6 +1432,8 @@ module.exports = function setupStudioWorkbench () {
     captureGeneratedAnalysis = null
     captureTestValues = {}
     captureTestError = ''
+    captureAnalysisState = 'READY'
+    setCaptureView('chat')
     renderCaptureInputs()
     captureQuestion.value = ''
     captureJs.value = ''
@@ -1415,6 +1461,7 @@ module.exports = function setupStudioWorkbench () {
     orchestrationPanel.hidden = false
     orchestrationPanel.scrollTop = 0
     renderOrchestrationSteps()
+    updateCaptureButtons()
   }
 
   async function startOrchestrationCapture () {
@@ -1437,6 +1484,8 @@ module.exports = function setupStudioWorkbench () {
       captureGeneratedAnalysis = null
       captureTestValues = {}
       captureTestError = ''
+      captureAnalysisState = 'READY'
+      setCaptureView('chat')
       renderCaptureInputs()
       captureJs.value = ''
       captureJsBox.hidden = true
@@ -1501,6 +1550,8 @@ module.exports = function setupStudioWorkbench () {
       captureGeneratedAnalysis = null
       captureTestValues = {}
       captureTestError = ''
+      captureAnalysisState = 'READY'
+      setCaptureView('chat')
       renderCaptureInputs()
       captureJs.value = ''
       captureJsBox.hidden = true
@@ -1515,32 +1566,27 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function renderCaptureInputs () {
-    captureInputsList.replaceChildren()
     renderCaptureAnalysis()
     renderCaptureTestInputs()
-    if (!captureGenerated) {
-      captureInputsPreview.hidden = true
-      return
-    }
-    captureInputsPreview.hidden = false
-    if (!captureGeneratedInputs.length) {
-      const empty = document.createElement('li')
-      empty.className = 'studio-capture-inputs-empty'
-      empty.textContent = '没有识别到需要用户填写的参数。'
-      captureInputsList.append(empty)
-      return
-    }
-    for (const input of captureGeneratedInputs) {
-      const item = document.createElement('li')
-      const name = document.createElement('strong')
-      name.textContent = input.name
-      const description = document.createElement('span')
-      description.textContent = input.description || '未提供说明'
-      const meta = document.createElement('em')
-      meta.textContent = [input.mode === 'ai' ? 'AI 填写' : '人工填写', input.required ? '必填' : '可选', input.secret ? '敏感' : ''].filter(Boolean).join(' · ')
-      item.append(name, description, meta)
-      captureInputsList.append(item)
-    }
+    renderCaptureResultState()
+  }
+
+  function setCaptureView (view) {
+    captureView = view === 'result' ? 'result' : 'chat'
+    const chat = captureView === 'chat'
+    captureTabChat.setAttribute('aria-selected', String(chat))
+    captureTabResult.setAttribute('aria-selected', String(!chat))
+    captureViewChat.hidden = !chat
+    captureViewResult.hidden = chat
+  }
+
+  function renderCaptureResultState () {
+    const hasResult = Boolean(captureGenerated)
+    const hasAnalysis = Boolean(captureGeneratedAnalysis)
+    captureResultEmpty.hidden = hasResult && hasAnalysis
+    captureResultEmpty.textContent = hasResult
+      ? '分析完成，但没有可展示的结构化分析结果。'
+      : '分析完成后在这里查看参数、测试执行和生成的 JS。'
   }
 
   function renderCaptureAnalysis () {
@@ -1548,33 +1594,60 @@ module.exports = function setupStudioWorkbench () {
     const analysis = captureGenerated && captureGeneratedAnalysis
     captureAnalysis.hidden = !analysis
     if (!analysis) return
-    const target = document.createElement('p')
+    const summary = document.createElement('div')
+    summary.className = 'studio-capture-analysis-summary'
+    const target = document.createElement('code')
     target.className = 'studio-capture-analysis-target'
     target.textContent = analysis.targetRequest.method + ' ' + capturePath(analysis.targetRequest.url)
-    captureAnalysisBody.append(target)
+    summary.append(target)
     if (analysis.description) {
       const description = document.createElement('p')
       description.textContent = analysis.description
-      captureAnalysisBody.append(description)
+      summary.append(description)
     }
+    captureAnalysisBody.append(summary)
     if (analysis.parameters.length) {
-      const list = document.createElement('ul')
+      const section = document.createElement('div')
+      section.className = 'studio-capture-param-section'
+      const heading = document.createElement('div')
+      heading.className = 'studio-capture-section-title'
+      heading.textContent = '参数来源与输入'
+      section.append(heading)
       for (const parameter of analysis.parameters) {
-        const item = document.createElement('li')
+        const input = captureGeneratedInputs.find(item => item.name === parameter.name)
+        const item = document.createElement('div')
+        item.className = 'studio-capture-param-row' + (input ? ' is-input' : '')
+        const head = document.createElement('div')
+        head.className = 'studio-capture-param-head'
         const name = document.createElement('strong')
         name.textContent = parameter.name
         const source = document.createElement('em')
         source.textContent = parameter.source
-        item.append(name, source)
-        const detail = parameter.description || (parameter.value !== undefined ? String(parameter.value) : '')
-        if (detail) {
-          const note = document.createElement('span')
-          note.textContent = detail
-          item.append(note)
+        head.append(name, source)
+        if (input) {
+          const need = document.createElement('span')
+          need.className = 'studio-capture-param-badge'
+          need.textContent = '需填写 · ' + input.type + (input.required ? ' · 必填' : ' · 可选') + (input.secret ? ' · 敏感' : '')
+          head.append(need)
         }
-        list.append(item)
+        const detailText = parameter.description || (parameter.value !== undefined ? '值：' + String(parameter.value) : (input?.description || ''))
+        if (detailText) {
+          const detail = document.createElement('span')
+          detail.className = 'studio-capture-param-detail'
+          detail.textContent = detailText
+          item.append(head, detail)
+        } else item.append(head)
+        section.append(item)
       }
-      captureAnalysisBody.append(list)
+      const hint = document.createElement('small')
+      hint.className = 'studio-capture-analysis-hint'
+      hint.textContent = '人工填写或执行时由 AI 填写的选择，在应用到步骤后逐项设置。'
+      section.append(hint)
+      captureAnalysisBody.append(section)
+    } else {
+      const empty = document.createElement('p')
+      empty.textContent = '没有识别到请求参数。'
+      captureAnalysisBody.append(empty)
     }
     if (analysis.dependencies.length) {
       const note = document.createElement('p')
@@ -1598,7 +1671,7 @@ module.exports = function setupStudioWorkbench () {
       const field = document.createElement('label')
       field.className = 'studio-capture-test-field'
       const label = document.createElement('span')
-      label.textContent = input.name + (input.required ? ' *' : '') + ' · ' + (input.mode === 'ai' ? 'AI 填写' : '人工填写')
+      label.textContent = input.name + (input.required ? ' *' : '') + (input.secret ? ' · 敏感' : '')
       let control
       let current = Object.prototype.hasOwnProperty.call(captureTestValues, input.name)
         ? captureTestValues[input.name]
@@ -1614,7 +1687,7 @@ module.exports = function setupStudioWorkbench () {
         control.type = input.type === 'number' ? 'number' : input.secret ? 'password' : 'text'
         if (input.type === 'number') { control.min = '0'; control.step = 'any' }
         control.value = current
-        if (input.secret) control.placeholder = '测试用敏感值，仅本次执行使用'
+        control.placeholder = input.secret ? '测试用敏感值，仅本次执行使用' : '输入测试值'
         control.addEventListener('input', () => { captureTestValues[input.name] = control.value })
       }
       captureTestValues[input.name] = current
@@ -1660,7 +1733,6 @@ module.exports = function setupStudioWorkbench () {
     captureTestRunning = true
     captureTestError = ''
     updateCaptureButtons()
-    setCaptureStatus('正在测试执行…')
     try {
       const values = {}
       for (const input of captureGeneratedInputs) {
@@ -1673,7 +1745,6 @@ module.exports = function setupStudioWorkbench () {
       if (result?.status === 'NEEDS_CONFIRMATION') {
         if (!window.confirm((result.message || '测试执行会发送写请求，可能产生真实写入。') + '\n\n确认继续测试执行？')) {
           showCaptureTestResult('已取消测试执行。')
-          setCaptureStatus('已取消测试执行。')
           return
         }
         result = await invoke('test-orchestration-request', { ...payload, confirmedWrite: true })
@@ -1681,15 +1752,12 @@ module.exports = function setupStudioWorkbench () {
       showCaptureTestResult(formatCaptureTestResult(result || {}))
       if (result?.status === 'SUCCEEDED') {
         captureTestError = ''
-        setCaptureStatus('测试执行成功。', 'success')
       } else {
         captureTestError = [result?.code || 'ACTION_FAILED', result?.message || '', result?.input || ''].filter(Boolean).join(' · ')
-        setCaptureStatus('测试执行失败：' + (errors[result?.code] || result?.message || result?.code || 'ACTION_FAILED'), 'error')
       }
     } catch (error) {
       captureTestError = error.message || 'ACTION_FAILED'
       showCaptureTestResult('执行状态：失败\n错误：' + (errors[error.message] || error.message))
-      setCaptureStatus('测试执行失败：' + (errors[error.message] || error.message), 'error')
     } finally {
       captureTestRunning = false
       updateCaptureButtons()
@@ -1699,7 +1767,10 @@ module.exports = function setupStudioWorkbench () {
   function repairCaptureTest () {
     if (captureAnalyzing || captureTestRunning || !captureTestError) return
     const question = '测试执行失败：' + captureTestError + '\n请修正请求 JS 和/或 analysis，并重新提交 request_js_submit。'
-    runCaptureAnalysis(question).catch(error => setCaptureStatus(errors[error.message] || error.message, 'error'))
+    runCaptureAnalysis(question).catch(error => {
+      captureTestError = error.message || 'ACTION_FAILED'
+      showCaptureTestResult('执行状态：失败\n错误：' + (errors[error.message] || error.message))
+    })
   }
 
   function renderCaptureThread () {
@@ -1707,7 +1778,7 @@ module.exports = function setupStudioWorkbench () {
     if (!captureMessages.length) {
       const empty = document.createElement('div')
       empty.className = 'studio-capture-empty'
-      empty.textContent = '选择 R1 后提问，模型会读取请求链和页面 JS 并尝试生成请求 JS。'
+      empty.textContent = '在下方提问开始分析；对话显示分析过程，完成后切换到“结果”查看参数、测试执行和 JS。'
       captureThread.append(empty)
       return
     }
@@ -1741,8 +1812,8 @@ module.exports = function setupStudioWorkbench () {
       name.textContent = 'Studio Agent'
       const state = document.createElement('span')
       state.className = 'studio-message-state'
-      state.dataset.state = message.pending ? 'RUNNING' : message.state === 'failed' ? 'FAILED' : 'SUCCEEDED'
-      state.textContent = message.pending ? '分析中' : message.state === 'failed' ? '失败' : '完成'
+      state.dataset.state = message.pending ? 'RUNNING' : message.state === 'failed' ? 'FAILED' : message.state === 'cancelled' ? 'CANCELLED' : 'SUCCEEDED'
+      state.textContent = message.pending ? '分析中' : message.state === 'failed' ? '失败' : message.state === 'cancelled' ? '已取消' : '完成'
       meta.append(name, state)
       const bubble = document.createElement('div')
       bubble.className = 'studio-message-bubble'
@@ -1791,46 +1862,53 @@ module.exports = function setupStudioWorkbench () {
     capturePendingIndex = pendingIndex
     captureQuestion.value = ''
     captureAnalyzing = true
+    captureAnalysisState = 'RUNNING'
     captureTestError = ''
     showCaptureTestResult('')
+    setCaptureView('chat')
+    setCaptureStatus('')
     updateCaptureButtons()
     renderCaptureThread()
-    const startedAt = Date.now()
-    setCaptureStatus('模型分析中… 已等待 0s')
-    const timer = setInterval(() => {
-      if (captureAnalyzing) setCaptureStatus('模型分析中… 已等待 ' + Math.floor((Date.now() - startedAt) / 1000) + 's')
-    }, 1000)
     try {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
         requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit(), contextBudget: contextBudget(),
         evidenceThreshold: evidenceThreshold() })
-      captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。',
-        tools: Array.isArray(result.tools) ? result.tools : [], state: 'completed' }
-      if (typeof result.js === 'string' && result.js.trim()) {
+      if (result?.cancelled) {
+        captureAnalysisState = 'CANCELLED'
+        captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析已取消。',
+          tools: Array.isArray(result.tools) ? result.tools : [], state: 'cancelled' }
+        renderCaptureThread()
+      } else {
+        captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析完成。',
+          tools: Array.isArray(result.tools) ? result.tools : [], state: 'completed' }
+      }
+      if (!result?.cancelled && typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
-        captureGeneratedInputs = Array.isArray(result.inputs) ? result.inputs : []
+        captureGeneratedInputs = Array.isArray(result.inputs) ? result.inputs.map(input => ({ ...input, mode: input.mode === 'ai' ? 'ai' : 'manual' })) : []
         captureGeneratedAnalysis = result.analysis && typeof result.analysis === 'object' ? result.analysis : null
         captureJs.value = result.js
         captureJsBox.hidden = false
+        captureAnalysisState = 'SUCCEEDED'
         renderCaptureInputs()
-        setCaptureStatus('分析完成，已生成请求 JS 和输入参数；确认后应用到步骤。', 'success')
-      } else {
+        setCaptureView('result')
+      } else if (!result?.cancelled) {
         captureGeneratedInputs = []
         captureGeneratedAnalysis = null
+        captureAnalysisState = 'FAILED'
         renderCaptureInputs()
-        setCaptureStatus('分析完成，但模型没有提交可用的 JS。', '')
       }
       renderCaptureThread()
     } catch (error) {
+      if (error.message === 'CANCELLED') captureAnalysisState = 'CANCELLED'
+      else captureAnalysisState = 'FAILED'
       captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message),
         state: 'failed', tools: captureMessages[pendingIndex]?.tools || [] }
       renderCaptureThread()
-      setCaptureStatus(errors[error.message] || error.message, 'error')
     } finally {
-      clearInterval(timer)
       capturePendingIndex = -1
       captureAnalyzing = false
+      if (captureAnalysisState === 'RUNNING') captureAnalysisState = 'FAILED'
       updateCaptureButtons()
     }
   }
@@ -1838,7 +1916,7 @@ module.exports = function setupStudioWorkbench () {
   function applyCaptureJs () {
     if (!captureGenerated || !captureStep) return
     captureStep.source = captureGenerated
-    captureStep.inputs = captureGeneratedInputs.map(input => ({ ...input }))
+    captureStep.inputs = captureGeneratedInputs.map(input => ({ ...input, mode: input.mode === 'ai' ? 'ai' : 'manual' }))
     if (captureGeneratedAnalysis) captureStep.analysis = JSON.parse(JSON.stringify(captureGeneratedAnalysis))
     else delete captureStep.analysis
     renderOrchestrationSteps()
@@ -1923,10 +2001,7 @@ module.exports = function setupStudioWorkbench () {
     get('studio-agent-check-model').disabled = requestPending || !modelSelect.value
     start.disabled = requestPending || Boolean(demo?.active) || Boolean(activeRun) || !goal.value.trim() ||
       (demoChat && !modelSelect.value)
-    for (const [command, states] of Object.entries(commandStates)) {
-      get('studio-agent-' + command).disabled = requestPending || !states.includes(run?.status) ||
-        (command === 'resume' && Boolean(run?.waiting)) || (run?.persisted && command !== 'cancel')
-    }
+    renderRunFooter()
   }
 
   function assistantSummary (snapshot) {
@@ -2573,6 +2648,8 @@ module.exports = function setupStudioWorkbench () {
   })
   orchestrationOpen.addEventListener('click', () => showOrchestration(true))
   orchestrationBack.addEventListener('click', () => showOrchestration(false))
+  captureTabChat.addEventListener('click', () => setCaptureView('chat'))
+  captureTabResult.addEventListener('click', () => setCaptureView('result'))
   captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
   captureToggleDetail.addEventListener('click', toggleCaptureDetail)
   captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
@@ -3664,6 +3741,15 @@ module.exports = function setupStudioWorkbench () {
   }))
   for (const command of Object.keys(commandStates)) {
     get('studio-agent-' + command).addEventListener('click', () => request(async () => {
+      if (!capturePanel.hidden) {
+        if (!captureId || !captureAnalyzing) return
+        const result = await invoke('control-orchestration-analysis', { captureId, command })
+        if (result?.state === 'PAUSED') captureAnalysisState = 'PAUSED'
+        else if (result?.state === 'RUNNING') captureAnalysisState = 'RUNNING'
+        else if (result?.state === 'CANCELLED') captureAnalysisState = 'CANCELLED'
+        updateCaptureButtons()
+        return
+      }
       if (run) render(await invoke('command-run', { runId: run.runId, command }))
     }))
   }
@@ -3675,7 +3761,6 @@ module.exports = function setupStudioWorkbench () {
       if (!Array.isArray(message.tools)) message.tools = []
       message.tools.push(event.tool)
       renderCaptureThread()
-      setCaptureStatus('工具调用：' + event.tool.name + (event.tool.summary ? ' · ' + event.tool.summary : ''))
     }
   })
 

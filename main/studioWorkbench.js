@@ -17,6 +17,7 @@ const studioCommandErrors = new Set([
   'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND', 'UNSUPPORTED_STEP', 'UNSUPPORTED_LOCATOR',
   'ENCRYPTION_UNAVAILABLE', 'ORCHESTRATION_DECRYPT_FAILED',
   'CAPTURE_BUSY', 'CAPTURE_NOT_FOUND', 'CAPTURE_TOO_LARGE', 'CAPTURE_DECRYPT_FAILED',
+  'CANCELLED',
   'PROMPT_NOT_FOUND', 'INVALID_PROMPT'
 ])
 let studioService
@@ -188,6 +189,7 @@ const studioHandlers = {
   'workbench:analyze-orchestration-capture': 'analyzeOrchestrationCapture',
   'workbench:execute-orchestration': 'executeOrchestration',
   'workbench:test-orchestration-request': 'testOrchestrationRequest',
+  'workbench:control-orchestration-analysis': 'controlOrchestrationAnalysis',
   'workbench:resume-orchestration': 'resumeOrchestration',
   'workbench:start-picker': 'startPicker',
   'workbench:cancel-picker': 'cancelPicker',

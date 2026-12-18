@@ -3827,7 +3827,7 @@ p.studio-note {
   max-height: none;
   margin: 0 14px;
   padding: 0 9px 9px;
-  overflow: auto;
+  overflow: hidden;
 }
 
 
@@ -4256,4 +4256,266 @@ p.studio-note {
 }
 #studio-capture-status[hidden] {
   display: none;
+}
+
+/* M7 layout: conversation/results tabs, attention-first result cards, footer status ring. */
+.studio-capture-view[hidden] {
+  display: none !important;
+}
+.studio-capture-chat > .studio-capture-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+}
+.studio-capture-thread {
+  align-content: start;
+}
+.studio-capture-view-chat .studio-capture-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  gap: 8px;
+  padding-right: 2px;
+}
+.studio-capture-view-chat > textarea {
+  flex: 0 0 auto;
+}
+.studio-capture-view-chat > .studio-capture-chat-actions {
+  flex: 0 0 auto;
+}
+.studio-capture-chat-head {
+  align-items: center;
+  gap: 8px;
+}
+.studio-capture-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--studio-surface-sunken);
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+}
+.studio-capture-tab {
+  padding: 3px 10px;
+  color: var(--studio-muted);
+  font-family: var(--studio-sans);
+  font-size: 10.5px;
+  line-height: 1.5;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.studio-capture-tab[aria-selected="true"] {
+  color: var(--studio-ink);
+  font-weight: 600;
+  background: var(--studio-surface);
+  box-shadow: 0 1px 3px rgba(42, 32, 19, 0.1);
+}
+.studio-capture-tab:focus-visible {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 1px;
+}
+.studio-capture-view-result {
+  overflow: hidden;
+}
+.studio-capture-result-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  overflow: auto;
+  padding-right: 2px;
+  scrollbar-color: var(--studio-line-strong) transparent;
+  scrollbar-width: thin;
+}
+.studio-capture-result-scroll > * {
+  min-width: 0;
+}
+.studio-capture-result-actions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--studio-line);
+}
+.studio-capture-analysis {
+  padding: 9px 10px;
+  gap: 7px;
+  background: var(--studio-surface-sunken);
+}
+.studio-capture-analysis > strong,
+.studio-capture-test > strong {
+  color: var(--studio-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.studio-capture-analysis-summary {
+  display: grid;
+  gap: 4px;
+  padding: 8px 9px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+}
+.studio-capture-analysis-summary .studio-capture-analysis-target {
+  display: block;
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.studio-capture-analysis-summary p {
+  margin: 0;
+  color: var(--studio-ink-soft);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.studio-capture-param-section {
+  display: grid;
+  gap: 5px;
+}
+.studio-capture-section-title {
+  color: var(--studio-muted);
+  font-family: var(--studio-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.studio-capture-param-row {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+}
+.studio-capture-param-row.is-input {
+  border-color: var(--studio-accent-line);
+}
+.studio-capture-param-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 7px;
+  min-width: 0;
+}
+.studio-capture-param-head strong {
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 9.5px;
+  overflow-wrap: anywhere;
+}
+.studio-capture-param-head em {
+  color: var(--studio-muted);
+  font-size: 8.5px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.studio-capture-param-badge {
+  padding: 1px 5px;
+  color: var(--studio-accent-ink);
+  font-size: 8px;
+  line-height: 1.5;
+  background: var(--studio-accent-soft);
+  border: 1px solid var(--studio-accent-line);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.studio-capture-param-detail {
+  color: var(--studio-ink-soft);
+  font-size: 9.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.studio-capture-analysis > div > p:not(.studio-capture-analysis-target) {
+  margin: 0;
+  color: var(--studio-muted);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+.studio-capture-analysis-hint {
+  color: var(--studio-muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.studio-capture-test {
+  padding: 9px 10px;
+  gap: 7px;
+  background: var(--studio-surface-sunken);
+}
+.studio-capture-test-result {
+  max-height: 160px;
+}
+.studio-run-status {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--studio-ink-soft);
+  font-family: var(--studio-mono);
+  font-size: 9px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.studio-run-status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-run-ring {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--studio-faint);
+  border-radius: 50%;
+  background: transparent;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.studio-run-status[data-state="RUNNING"] .studio-run-ring {
+  border-color: var(--studio-accent);
+  border-top-color: transparent;
+  animation: studio-run-ring-spin 0.9s linear infinite;
+}
+.studio-run-status[data-state="PAUSED"] .studio-run-ring,
+.studio-run-status[data-state="WAITING_USER"] .studio-run-ring {
+  border-color: var(--studio-warn);
+  background: var(--studio-warn-soft);
+}
+.studio-run-status[data-state="SUCCEEDED"] .studio-run-ring {
+  border-color: var(--studio-ok);
+  background: var(--studio-ok-soft);
+}
+.studio-run-status[data-state="FAILED"] .studio-run-ring,
+.studio-run-status[data-state="UNKNOWN"] .studio-run-ring {
+  border-color: var(--studio-danger);
+  background: var(--studio-danger-soft);
+}
+.studio-run-status[data-state="CANCELLED"] .studio-run-ring {
+  border-color: var(--studio-line-strong);
+}
+@keyframes studio-run-ring-spin {
+  to { transform: rotate(360deg); }
+}
+.studio-run-controls {
+  justify-content: flex-end;
+}
+.studio-agent-footer .studio-run-controls .studio-control {
+  flex: 0 1 92px;
+}
+.studio-capture-chat [hidden],
+.studio-capture-result-scroll [hidden] {
+  display: none !important;
 }
