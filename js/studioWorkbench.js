@@ -74,6 +74,13 @@ module.exports = function setupStudioWorkbench () {
   const captureJs = get('studio-capture-js')
   const captureInputsPreview = get('studio-capture-inputs-preview')
   const captureInputsList = get('studio-capture-inputs-list')
+  const captureAnalysis = get('studio-capture-analysis')
+  const captureAnalysisBody = get('studio-capture-analysis-body')
+  const captureTest = get('studio-capture-test')
+  const captureTestInputs = get('studio-capture-test-inputs')
+  const captureTestRun = get('studio-capture-test-run')
+  const captureTestRepair = get('studio-capture-test-repair')
+  const captureTestResult = get('studio-capture-test-result')
   const modelSettingsButton = get('studio-open-model-settings')
   const modelSettingsGroup = get('studio-settings-model')
   const modelSettings = new Map()
@@ -116,6 +123,8 @@ module.exports = function setupStudioWorkbench () {
     REQUEST_SOURCE_EMPTY: '请求步骤还没有可执行的 JS。',
     MISSING_INPUT: '请求步骤缺少必填输入参数，请在编辑器中填写后重试。',
     INVALID_INPUT: '请求输入参数类型不正确。',
+    INVALID_ANALYSIS: '请求分析结果缺少目标请求、参数来源或依赖结构。',
+    INVALID_JAVASCRIPT: '生成的请求 JS 语法无效。',
     REQUEST_STEP_FAILED: '请求步骤执行失败，请查看运行日志。',
     NATIVE_REQUEST_UNAVAILABLE: '当前环境不支持请求会话桥接。',
     UNSUPPORTED_LOCATOR: '这个步骤没有可用的 CSS 或 XPath 选择器，请重新拾取控件。',
@@ -255,7 +264,11 @@ module.exports = function setupStudioWorkbench () {
   let captureMessages = []
   let captureGenerated = ''
   let captureGeneratedInputs = []
+  let captureGeneratedAnalysis = null
   let captureAnalyzing = false
+  let captureTestRunning = false
+  let captureTestValues = {}
+  let captureTestError = ''
   let demo
   let demoChat = false
   let skillDraft
@@ -579,7 +592,7 @@ module.exports = function setupStudioWorkbench () {
       mode: 'manual', value: '', sensitive: false })
     if (kind === 'navigate') return Object.assign(base, { url: previous?.url || '' })
     if (kind === 'swipe') return Object.assign(base, { direction: 'down', distance: 300, durationMs: 300 })
-    return Object.assign(base, { source: '', requestDelay: { minMs: 200, maxMs: 800 }, outputs: [], inputs: [] })
+    return Object.assign(base, { source: '', requestDelay: { minMs: 200, maxMs: 800 }, inputs: [] })
   }
 
   function orchestrationInput (type, value, onInput, options = {}) {
@@ -760,6 +773,25 @@ module.exports = function setupStudioWorkbench () {
         grid.append(captureNote)
         grid.append(orchestrationLabel('请求 JS', orchestrationTextArea(step.source, value => { step.source = value },
           '由接口请求分析生成或手动编辑'), true))
+        if (step.analysis && step.analysis.targetRequest) {
+          const analysisBox = document.createElement('div')
+          analysisBox.className = 'studio-orchestration-analysis'
+          const target = document.createElement('strong')
+          target.textContent = step.analysis.targetRequest.method + ' ' + step.analysis.targetRequest.url
+          const description = document.createElement('p')
+          description.textContent = step.analysis.description || ''
+          analysisBox.append(target, description)
+          if (Array.isArray(step.analysis.parameters) && step.analysis.parameters.length) {
+            const list = document.createElement('ul')
+            for (const parameter of step.analysis.parameters) {
+              const row = document.createElement('li')
+              row.textContent = parameter.name + ' · ' + parameter.source + (parameter.description ? ' · ' + parameter.description : '')
+              list.append(row)
+            }
+            analysisBox.append(list)
+          }
+          grid.append(analysisBox)
+        }
         if (step.inputs === undefined) step.inputs = []
         if (!step.inputs.length) {
           const inputNote = document.createElement('p')
@@ -773,17 +805,28 @@ module.exports = function setupStudioWorkbench () {
           inputTitle.textContent = '输入参数'
           inputSection.append(inputTitle)
           for (const input of step.inputs) {
+            input.mode = input.mode === 'ai' ? 'ai' : 'manual'
             const field = document.createElement('label')
             field.className = 'studio-orchestration-input-field'
             const label = document.createElement('span')
-            label.textContent = input.name + (input.required ? ' *' : '')
+            label.textContent = input.name + (input.required ? ' *' : '') + (input.secret ? ' · 敏感' : '')
+            const mode = document.createElement('select')
+            mode.className = 'studio-orchestration-input-mode'
+            for (const value of ['manual', 'ai']) mode.append(new Option(value === 'manual' ? '人工填写' : 'AI 填写', value))
+            mode.value = input.mode
+            mode.addEventListener('change', () => {
+              input.mode = mode.value
+              if (input.mode === 'ai') delete input.defaultValue
+              renderOrchestrationSteps()
+            })
+            field.append(label, mode)
             let control
-            if (input.type === 'boolean') {
+             if (input.type === 'boolean' && input.mode !== 'ai') {
               control = document.createElement('input')
               control.type = 'checkbox'
               control.checked = input.defaultValue === 'true'
               control.addEventListener('change', () => { input.defaultValue = control.checked ? 'true' : 'false' })
-            } else {
+            } else if (input.mode !== 'ai') {
               control = document.createElement('input')
               control.type = input.type === 'number' ? 'number' : input.secret ? 'password' : 'text'
               if (input.type === 'number') { control.min = '0'; control.step = 'any' }
@@ -791,14 +834,23 @@ module.exports = function setupStudioWorkbench () {
               if (input.secret) control.placeholder = '敏感参数，随编排保存'
               control.addEventListener('input', () => { input.defaultValue = control.value })
             }
-            const description = document.createElement('small')
-            description.textContent = input.description || '未提供说明'
-            field.append(label, control, description)
+            if (control) field.append(control)
+            if (input.mode === 'ai') {
+              const descriptionInput = orchestrationInput('text', input.description || '', value => { input.description = value },
+                { placeholder: '执行时由 AI 填写的说明' })
+              const description = document.createElement('small')
+              description.textContent = '执行时由 LLM 填写；信息不足会弹框询问。'
+              field.append(descriptionInput, description)
+            } else {
+              const description = document.createElement('small')
+              description.textContent = input.description || '未提供说明'
+              field.append(description)
+            }
             inputSection.append(field)
           }
           const inputNote = document.createElement('small')
           inputNote.className = 'studio-orchestration-inputs-note'
-          inputNote.textContent = '这些值会作为 ctx.inputs 传入请求 JS，并随编排保存。'
+          inputNote.textContent = '人工值随编排保存（敏感项加密）；AI 值在执行时填写，信息不足会弹框询问；最终作为 ctx.inputs 传入请求 JS。'
           inputSection.append(inputNote)
           grid.append(inputSection)
         }
@@ -806,8 +858,6 @@ module.exports = function setupStudioWorkbench () {
           value => { step.requestDelay.minMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
         grid.append(orchestrationLabel('随机最大延迟（ms）', orchestrationInput('number', step.requestDelay?.maxMs ?? 0,
           value => { step.requestDelay.maxMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
-        grid.append(orchestrationLabel('输出字段（逗号分隔）', orchestrationInput('text', (step.outputs || []).join(', '),
-          value => { step.outputs = value.split(',').map(item => item.trim()).filter(Boolean) }), true))
       }
       item.append(head, name, grid)
       orchestrationSteps.append(item)
@@ -896,12 +946,14 @@ module.exports = function setupStudioWorkbench () {
         if (step.kind !== 'request' || !Array.isArray(step.inputs)) continue
         const values = {}
         for (const input of step.inputs) {
+          if (input.mode === 'ai') continue
           const value = input.defaultValue
           if (value !== undefined && value !== '') values[input.name] = value
         }
         if (Object.keys(values).length) inputValues[step.id] = values
       }
-      const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues })
+      const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues,
+        ...(modelSelect.value && { modelId: modelSelect.value }) })
       if (result.status === 'SUCCEEDED') {
         status('已执行 ' + result.completed + '/' + result.total + ' 步。', 'success')
       } else {
@@ -1027,6 +1079,9 @@ module.exports = function setupStudioWorkbench () {
     captureAnalyze.disabled = captureBusy || captureAnalyzing || !captureId || !captureItems.length || !captureSelectedSet.size || !modelSelect.value
     captureAnalyze.textContent = captureAnalyzing ? '分析中…' : '分析'
     captureApply.disabled = captureAnalyzing || !captureGenerated
+    captureTestRun.disabled = captureAnalyzing || captureTestRunning || !captureGenerated
+    captureTestRepair.hidden = !captureTestError
+    captureTestRepair.disabled = captureAnalyzing || captureTestRunning || !captureTestError
     captureQuestion.disabled = captureAnalyzing
     const limit = modelTurnLimit()
     const budget = contextBudget()
@@ -1107,7 +1162,7 @@ module.exports = function setupStudioWorkbench () {
     const query = captureSearch.value.trim().toLowerCase()
     const type = captureTypeFilter.value
     const status = captureStatusFilter.value
-    return captureItems.filter(request => {
+    return captureItems.slice(-50).filter(request => {
       if (query && ![request.method, request.url, request.status, request.resourceType].filter(Boolean).join(' ').toLowerCase().includes(query)) return false
       if (type && (type === 'Other' ? ['XHR', 'Fetch', 'Document'].includes(request.resourceType) : request.resourceType !== type)) return false
       if (status) {
@@ -1123,9 +1178,11 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function renderCaptureSelection () {
+    const shown = Math.min(50, captureItems.length)
+    const note = captureItems.length > shown ? '（列表显示最近 ' + shown + ' 条，分析可读取全部 ' + captureItems.length + ' 条）' : ''
     captureSelection.textContent = captureActive
       ? '捕获中，停止后勾选要交给 LLM 分析的请求。'
-      : '已选 ' + captureSelectedSet.size + ' / ' + captureItems.length + ' 个请求用于 LLM 分析。'
+      : '已选 ' + captureSelectedSet.size + ' / ' + captureItems.length + ' 个请求用于 LLM 分析。' + note
   }
 
   function renderCaptureRequests () {
@@ -1154,7 +1211,7 @@ module.exports = function setupStudioWorkbench () {
       return
     }
     if (!visible.some(item => item.id === captureSelected)) captureSelected = visible[0].id
-    visible.forEach((request, index) => {
+    visible.forEach(request => {
       const row = document.createElement('div')
       row.className = 'studio-capture-request' + (request.id === captureSelected ? ' selected' : '')
       row.tabIndex = 0
@@ -1173,7 +1230,7 @@ module.exports = function setupStudioWorkbench () {
       })
       const number = document.createElement('span')
       number.className = 'studio-capture-request-index'
-      number.textContent = 'R' + (index + 1)
+      number.textContent = 'R' + (captureItems.indexOf(request) + 1)
       const method = document.createElement('span')
       method.className = 'studio-capture-request-method'
       method.textContent = request.method
@@ -1238,6 +1295,9 @@ module.exports = function setupStudioWorkbench () {
         captureSelectedSet = new Set(captureItems.map(item => item.id))
         captureCurlAll = result.curlAll || ''
         captureExcludedStatic = Number(result.excludedStatic) || 0
+        captureGeneratedAnalysis = null
+        captureTestValues = {}
+        captureTestError = ''
         setCaptureStatus('已保存捕获 · ' + captureItems.length + ' 个请求' +
           (captureExcludedStatic ? '，过滤 ' + captureExcludedStatic + ' 个静态资源' : '') + '。', 'success')
         renderCaptureRequests()
@@ -1273,6 +1333,9 @@ module.exports = function setupStudioWorkbench () {
     captureMessages = []
     captureGenerated = ''
     captureGeneratedInputs = []
+    captureGeneratedAnalysis = null
+    captureTestValues = {}
+    captureTestError = ''
     renderCaptureInputs()
     captureQuestion.value = ''
     captureJs.value = ''
@@ -1318,6 +1381,9 @@ module.exports = function setupStudioWorkbench () {
       captureExcludedStatic = 0
       captureGenerated = ''
       captureGeneratedInputs = []
+      captureGeneratedAnalysis = null
+      captureTestValues = {}
+      captureTestError = ''
       renderCaptureInputs()
       captureJs.value = ''
       captureJsBox.hidden = true
@@ -1379,6 +1445,9 @@ module.exports = function setupStudioWorkbench () {
       captureExcludedStatic = 0
       captureGenerated = ''
       captureGeneratedInputs = []
+      captureGeneratedAnalysis = null
+      captureTestValues = {}
+      captureTestError = ''
       renderCaptureInputs()
       captureJs.value = ''
       captureJsBox.hidden = true
@@ -1394,6 +1463,8 @@ module.exports = function setupStudioWorkbench () {
 
   function renderCaptureInputs () {
     captureInputsList.replaceChildren()
+    renderCaptureAnalysis()
+    renderCaptureTestInputs()
     if (!captureGenerated) {
       captureInputsPreview.hidden = true
       return
@@ -1413,10 +1484,169 @@ module.exports = function setupStudioWorkbench () {
       const description = document.createElement('span')
       description.textContent = input.description || '未提供说明'
       const meta = document.createElement('em')
-      meta.textContent = [input.required ? '必填' : '可选', input.secret ? '敏感' : ''].filter(Boolean).join(' · ')
+      meta.textContent = [input.mode === 'ai' ? 'AI 填写' : '人工填写', input.required ? '必填' : '可选', input.secret ? '敏感' : ''].filter(Boolean).join(' · ')
       item.append(name, description, meta)
       captureInputsList.append(item)
     }
+  }
+
+  function renderCaptureAnalysis () {
+    captureAnalysisBody.replaceChildren()
+    const analysis = captureGenerated && captureGeneratedAnalysis
+    captureAnalysis.hidden = !analysis
+    if (!analysis) return
+    const target = document.createElement('p')
+    target.className = 'studio-capture-analysis-target'
+    target.textContent = analysis.targetRequest.method + ' ' + capturePath(analysis.targetRequest.url)
+    captureAnalysisBody.append(target)
+    if (analysis.description) {
+      const description = document.createElement('p')
+      description.textContent = analysis.description
+      captureAnalysisBody.append(description)
+    }
+    if (analysis.parameters.length) {
+      const list = document.createElement('ul')
+      for (const parameter of analysis.parameters) {
+        const item = document.createElement('li')
+        const name = document.createElement('strong')
+        name.textContent = parameter.name
+        const source = document.createElement('em')
+        source.textContent = parameter.source
+        item.append(name, source)
+        const detail = parameter.description || (parameter.value !== undefined ? String(parameter.value) : '')
+        if (detail) {
+          const note = document.createElement('span')
+          note.textContent = detail
+          item.append(note)
+        }
+        list.append(item)
+      }
+      captureAnalysisBody.append(list)
+    }
+    if (analysis.dependencies.length) {
+      const note = document.createElement('p')
+      note.textContent = '依赖：' + analysis.dependencies.map(item => item.requestId + '.' + item.field).join('、')
+      captureAnalysisBody.append(note)
+    }
+  }
+
+  function renderCaptureTestInputs () {
+    captureTest.hidden = !captureGenerated
+    captureTestInputs.replaceChildren()
+    if (!captureGenerated) return
+    if (!captureGeneratedInputs.length) {
+      const empty = document.createElement('p')
+      empty.className = 'studio-capture-test-empty'
+      empty.textContent = '无需输入参数，可直接测试执行。'
+      captureTestInputs.append(empty)
+      return
+    }
+    for (const input of captureGeneratedInputs) {
+      const field = document.createElement('label')
+      field.className = 'studio-capture-test-field'
+      const label = document.createElement('span')
+      label.textContent = input.name + (input.required ? ' *' : '') + ' · ' + (input.mode === 'ai' ? 'AI 填写' : '人工填写')
+      let control
+      let current = Object.prototype.hasOwnProperty.call(captureTestValues, input.name)
+        ? captureTestValues[input.name]
+        : (input.defaultValue !== undefined ? input.defaultValue : (input.type === 'boolean' ? 'false' : ''))
+      if (input.type === 'boolean') {
+        control = document.createElement('input')
+        control.type = 'checkbox'
+        control.checked = current === 'true' || current === '1'
+        current = control.checked ? 'true' : 'false'
+        control.addEventListener('change', () => { captureTestValues[input.name] = control.checked ? 'true' : 'false' })
+      } else {
+        control = document.createElement('input')
+        control.type = input.type === 'number' ? 'number' : input.secret ? 'password' : 'text'
+        if (input.type === 'number') { control.min = '0'; control.step = 'any' }
+        control.value = current
+        if (input.secret) control.placeholder = '测试用敏感值，仅本次执行使用'
+        control.addEventListener('input', () => { captureTestValues[input.name] = control.value })
+      }
+      captureTestValues[input.name] = current
+      field.append(label, control)
+      if (input.description) {
+        const note = document.createElement('small')
+        note.textContent = input.description
+        field.append(note)
+      }
+      captureTestInputs.append(field)
+    }
+  }
+
+  function showCaptureTestResult (text) {
+    captureTestResult.textContent = text
+    captureTestResult.hidden = !text
+  }
+
+  function formatCaptureTestResult (result) {
+    const lines = ['执行状态：' + (result.status === 'SUCCEEDED' ? '成功' : result.status === 'NEEDS_CONFIRMATION' ? '需要确认' : '失败')]
+    if (result.code) {
+      const label = errors[result.code] || result.code
+      lines.push('错误：' + label + (result.message && result.message !== result.code ? '（' + result.message + '）' : ''))
+      if (result.input) lines.push('参数：' + result.input)
+    } else if (result.message) lines.push(result.message)
+    if (result.httpStatus) lines.push('HTTP 状态：' + result.httpStatus)
+    if (Array.isArray(result.requests) && result.requests.length) {
+      lines.push('请求：')
+      for (const request of result.requests) {
+        lines.push('  ' + request.method + ' ' + request.url + (request.status ? ' → ' + request.status : '') + (request.redirected ? ' (重定向)' : ''))
+      }
+    }
+    if (result.result !== undefined) {
+      let value = result.result
+      if (typeof value !== 'string') { try { value = JSON.stringify(value, null, 2) } catch { value = String(value) } }
+      lines.push('返回值：' + String(value).slice(0, 4000))
+    }
+    return lines.join('\n')
+  }
+
+  async function runCaptureTest () {
+    if (!selection || !captureId || !captureGenerated || captureTestRunning || captureAnalyzing) return
+    captureTestRunning = true
+    captureTestError = ''
+    updateCaptureButtons()
+    setCaptureStatus('正在测试执行…')
+    try {
+      const values = {}
+      for (const input of captureGeneratedInputs) {
+        const value = captureTestValues[input.name]
+        if (value !== undefined) values[input.name] = value
+      }
+      const payload = { contextRef: selection.contextRef, js: captureGenerated, inputs: captureGeneratedInputs, values,
+        ...(captureGeneratedAnalysis && { analysis: captureGeneratedAnalysis }) }
+      let result = await invoke('test-orchestration-request', payload)
+      if (result?.status === 'NEEDS_CONFIRMATION') {
+        if (!window.confirm((result.message || '测试执行会发送写请求，可能产生真实写入。') + '\n\n确认继续测试执行？')) {
+          showCaptureTestResult('已取消测试执行。')
+          setCaptureStatus('已取消测试执行。')
+          return
+        }
+        result = await invoke('test-orchestration-request', { ...payload, confirmedWrite: true })
+      }
+      showCaptureTestResult(formatCaptureTestResult(result || {}))
+      if (result?.status === 'SUCCEEDED') {
+        captureTestError = ''
+        setCaptureStatus('测试执行成功。', 'success')
+      } else {
+        captureTestError = [result?.code || 'ACTION_FAILED', result?.message || '', result?.input || ''].filter(Boolean).join(' · ')
+        setCaptureStatus('测试执行失败：' + (errors[result?.code] || result?.message || result?.code || 'ACTION_FAILED'), 'error')
+      }
+    } catch (error) {
+      captureTestError = error.message || 'ACTION_FAILED'
+      showCaptureTestResult('执行状态：失败\n错误：' + (errors[error.message] || error.message))
+      setCaptureStatus('测试执行失败：' + (errors[error.message] || error.message), 'error')
+    } finally {
+      captureTestRunning = false
+      updateCaptureButtons()
+    }
+  }
+
+  function repairCaptureTest () {
+    if (captureAnalyzing || captureTestRunning || !captureTestError) return
+    const question = '测试执行失败：' + captureTestError + '\n请修正请求 JS 和/或 analysis，并重新提交 request_js_submit。'
+    runCaptureAnalysis(question).catch(error => setCaptureStatus(errors[error.message] || error.message, 'error'))
   }
 
   function renderCaptureThread () {
@@ -1497,17 +1727,19 @@ module.exports = function setupStudioWorkbench () {
     captureThread.scrollTop = captureThread.scrollHeight
   }
 
-  async function runCaptureAnalysis () {
+  async function runCaptureAnalysis (questionOverride) {
     if (!selection || !captureId || !captureItems.length || captureAnalyzing) return
     if (!captureSelectedSet.size) { setCaptureStatus('请先勾选要分析的请求。', 'error'); return }
     if (!modelSelect.value) { setCaptureStatus('请先在设置或 Agent 工具栏选择模型。', 'error'); return }
-    const question = captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
+    const question = (typeof questionOverride === 'string' && questionOverride.trim()) || captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
     const history = captureMessages.slice(-10).map(message => ({ role: message.role, text: message.text }))
     captureMessages.push({ role: 'user', text: question })
     const pendingIndex = captureMessages.push({ role: 'assistant', text: '正在分析…', pending: true, tools: [] }) - 1
     capturePendingIndex = pendingIndex
     captureQuestion.value = ''
     captureAnalyzing = true
+    captureTestError = ''
+    showCaptureTestResult('')
     updateCaptureButtons()
     renderCaptureThread()
     const startedAt = Date.now()
@@ -1525,12 +1757,14 @@ module.exports = function setupStudioWorkbench () {
       if (typeof result.js === 'string' && result.js.trim()) {
         captureGenerated = result.js
         captureGeneratedInputs = Array.isArray(result.inputs) ? result.inputs : []
+        captureGeneratedAnalysis = result.analysis && typeof result.analysis === 'object' ? result.analysis : null
         captureJs.value = result.js
         captureJsBox.hidden = false
         renderCaptureInputs()
         setCaptureStatus('分析完成，已生成请求 JS 和输入参数；确认后应用到步骤。', 'success')
       } else {
         captureGeneratedInputs = []
+        captureGeneratedAnalysis = null
         renderCaptureInputs()
         setCaptureStatus('分析完成，但模型没有提交可用的 JS。', '')
       }
@@ -1552,6 +1786,8 @@ module.exports = function setupStudioWorkbench () {
     if (!captureGenerated || !captureStep) return
     captureStep.source = captureGenerated
     captureStep.inputs = captureGeneratedInputs.map(input => ({ ...input }))
+    if (captureGeneratedAnalysis) captureStep.analysis = JSON.parse(JSON.stringify(captureGeneratedAnalysis))
+    else delete captureStep.analysis
     renderOrchestrationSteps()
     setCaptureStatus('已应用请求 JS 和输入参数；返回编排后填写参数并保存。', 'success')
   }
@@ -2301,6 +2537,8 @@ module.exports = function setupStudioWorkbench () {
     renderCaptureRequests()
   })
   captureAnalyze.addEventListener('click', () => { runCaptureAnalysis().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureTestRun.addEventListener('click', () => { runCaptureTest().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureTestRepair.addEventListener('click', () => repairCaptureTest())
   captureApply.addEventListener('click', applyCaptureJs)
   orchestrationNew.addEventListener('click', () => newOrchestration())
   orchestrationToList.addEventListener('click', () => showOrchestrationListView())

@@ -369,6 +369,19 @@
               <strong>识别到的输入参数</strong>
               <ul id="studio-capture-inputs-list"></ul>
             </div>
+            <div id="studio-capture-analysis" class="studio-capture-analysis" hidden>
+              <strong>请求分析结果</strong>
+              <div id="studio-capture-analysis-body"></div>
+            </div>
+            <section id="studio-capture-test" class="studio-capture-test" hidden>
+              <strong>测试执行</strong>
+              <div id="studio-capture-test-inputs" class="studio-capture-test-inputs"></div>
+              <div class="studio-capture-test-actions">
+                <button id="studio-capture-test-run" class="studio-button studio-button-secondary studio-button-small" type="button">测试执行</button>
+                <button id="studio-capture-test-repair" class="studio-button studio-button-secondary studio-button-small" type="button" hidden>让 LLM 修复</button>
+              </div>
+              <pre id="studio-capture-test-result" class="studio-capture-test-result" hidden></pre>
+            </section>
             <details id="studio-capture-js-box" class="studio-capture-js-box" hidden>
               <summary>生成的请求 JS</summary>
               <textarea id="studio-capture-js" rows="8" spellcheck="false"></textarea>

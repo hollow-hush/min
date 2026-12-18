@@ -187,6 +187,7 @@ const studioHandlers = {
   'workbench:discard-orchestration-capture': 'discardOrchestrationCapture',
   'workbench:analyze-orchestration-capture': 'analyzeOrchestrationCapture',
   'workbench:execute-orchestration': 'executeOrchestration',
+  'workbench:test-orchestration-request': 'testOrchestrationRequest',
   'workbench:resume-orchestration': 'resumeOrchestration',
   'workbench:start-picker': 'startPicker',
   'workbench:cancel-picker': 'cancelPicker',

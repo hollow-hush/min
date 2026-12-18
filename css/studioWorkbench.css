@@ -4042,6 +4042,103 @@ p.studio-note {
 .studio-orchestration-progress li {
   font-size: 10.5px;
 }
+
+.studio-capture-analysis,
+.studio-capture-test {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--studio-surface-sunken);
+  border: 1px solid var(--studio-line);
+  border-radius: 7px;
+  font-size: 11px;
+}
+.studio-capture-analysis p {
+  margin: 0;
+  color: var(--studio-ink-soft);
+}
+.studio-capture-analysis-target {
+  font-family: var(--studio-mono);
+  color: var(--studio-ink);
+}
+.studio-capture-analysis ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.studio-capture-analysis li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 2px 0;
+}
+.studio-capture-analysis li em {
+  color: var(--studio-muted);
+  font-style: normal;
+}
+.studio-capture-analysis li span {
+  color: var(--studio-ink-soft);
+}
+.studio-capture-test-inputs {
+  display: grid;
+  gap: 6px;
+}
+.studio-capture-test-field {
+  display: grid;
+  gap: 3px;
+}
+.studio-capture-test-field span {
+  color: var(--studio-ink-soft);
+  font-size: 10.5px;
+}
+.studio-capture-test-field small {
+  color: var(--studio-muted);
+  font-size: 10px;
+}
+.studio-capture-test-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.studio-capture-test-result {
+  margin: 0;
+  padding: 6px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-family: var(--studio-mono);
+}
+.studio-orchestration-analysis {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--studio-surface-sunken);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.studio-orchestration-analysis p {
+  margin: 0;
+}
+.studio-orchestration-analysis ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.studio-orchestration-input-field {
+  gap: 4px;
+}
+.studio-orchestration-input-mode {
+  align-self: start;
+}
+.studio-capture-analysis[hidden],
+.studio-capture-test[hidden],
+.studio-capture-test-result[hidden] {
+  display: none;
+}
 .studio-orchestration-progress .studio-orchestration-progress-state {
   font-size: 9.5px;
 }
