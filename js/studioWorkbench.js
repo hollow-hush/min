@@ -806,12 +806,14 @@ module.exports = function setupStudioWorkbench () {
           inputSection.append(inputTitle)
           for (const input of step.inputs) {
             input.mode = input.mode === 'ai' ? 'ai' : 'manual'
-            const field = document.createElement('label')
+            const field = document.createElement('div')
             field.className = 'studio-orchestration-input-field'
+            field.dataset.mode = input.mode
             const label = document.createElement('span')
             label.textContent = input.name + (input.required ? ' *' : '') + (input.secret ? ' · 敏感' : '')
             const mode = document.createElement('select')
             mode.className = 'studio-orchestration-input-mode'
+            mode.setAttribute('aria-label', input.name + ' 填写方式')
             for (const value of ['manual', 'ai']) mode.append(new Option(value === 'manual' ? '人工填写' : 'AI 填写', value))
             mode.value = input.mode
             mode.addEventListener('change', () => {
@@ -821,14 +823,16 @@ module.exports = function setupStudioWorkbench () {
             })
             field.append(label, mode)
             let control
-             if (input.type === 'boolean' && input.mode !== 'ai') {
+            if (input.type === 'boolean' && input.mode !== 'ai') {
               control = document.createElement('input')
               control.type = 'checkbox'
+              control.setAttribute('aria-label', input.name)
               control.checked = input.defaultValue === 'true'
               control.addEventListener('change', () => { input.defaultValue = control.checked ? 'true' : 'false' })
             } else if (input.mode !== 'ai') {
               control = document.createElement('input')
               control.type = input.type === 'number' ? 'number' : input.secret ? 'password' : 'text'
+              control.setAttribute('aria-label', input.name)
               if (input.type === 'number') { control.min = '0'; control.step = 'any' }
               control.value = input.defaultValue || ''
               if (input.secret) control.placeholder = '敏感参数，随编排保存'
@@ -837,7 +841,8 @@ module.exports = function setupStudioWorkbench () {
             if (control) field.append(control)
             if (input.mode === 'ai') {
               const descriptionInput = orchestrationInput('text', input.description || '', value => { input.description = value },
-                { placeholder: '执行时由 AI 填写的说明' })
+                { placeholder: '执行时由 AI 参考的填写说明' })
+              descriptionInput.setAttribute('aria-label', input.name + ' 的 AI 填写说明')
               const description = document.createElement('small')
               description.textContent = '执行时由 LLM 填写；信息不足会弹框询问。'
               field.append(descriptionInput, description)
