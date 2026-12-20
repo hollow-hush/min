@@ -279,7 +279,10 @@
                 <h2 id="studio-orchestration-heading">编排</h2>
                 <p>选择一组编排继续编辑，或新建一组。</p>
               </div>
-              <button id="studio-orchestration-new" class="studio-button studio-button-primary" type="button">新建编排</button>
+              <div class="studio-orchestration-editor-actions">
+                <button id="studio-orchestration-site-crawl" class="studio-button studio-button-secondary" type="button">站点采集</button>
+                <button id="studio-orchestration-new" class="studio-button studio-button-primary" type="button">新建编排</button>
+              </div>
             </header>
             <p id="studio-orchestration-list-status" class="studio-settings-status" role="status" hidden></p>
             <div id="studio-orchestration-list" class="studio-orchestration-list"></div>
@@ -397,6 +400,39 @@
               </div>
             </div>
           </section>
+        </section>
+
+        <section id="studio-site-crawl" class="studio-orchestration" aria-labelledby="studio-site-crawl-heading" hidden>
+          <div class="studio-settings-top">
+            <button id="studio-site-crawl-back" class="studio-settings-back" type="button">
+              <i class="i carbon:chevron-left" aria-hidden="true"></i><span>返回编排</span>
+            </button>
+            <span class="studio-settings-kicker">站点 / 文档采集</span>
+          </div>
+          <header class="studio-orchestration-editor-head">
+            <div class="studio-orchestration-editor-title"><h2 id="studio-site-crawl-heading">站点采集</h2></div>
+            <div class="studio-orchestration-editor-actions">
+              <button id="studio-site-crawl-start" class="studio-button studio-button-primary" type="button">开始采集</button>
+            </div>
+          </header>
+          <p id="studio-site-crawl-status" class="studio-settings-status" role="status" hidden></p>
+          <div class="studio-orchestration-grid">
+            <label>URL 种子<select id="studio-site-crawl-seed"><option value="links">当前页及同源链接</option><option value="urls">手动 URL</option><option value="sitemap">sitemap.xml</option></select></label>
+            <label>采集策略<select id="studio-site-crawl-strategy"><option value="bfs">广度优先</option><option value="dfs">深度优先</option><option value="best-first">关键词优先</option></select></label>
+            <label>最大深度<input id="studio-site-crawl-depth" type="number" min="0" max="5" step="1" value="1" /></label>
+            <label>最多页面<input id="studio-site-crawl-pages" type="number" min="1" max="200" step="1" value="10" /></label>
+            <label>间隔（ms）<input id="studio-site-crawl-interval" type="number" min="0" max="60000" step="1" value="100" /></label>
+            <label>最长运行（ms）<input id="studio-site-crawl-duration" type="number" min="1000" max="600000" step="1000" value="60000" /></label>
+            <label class="wide" id="studio-site-crawl-urls-label" hidden>URL 列表（每行一个，必须同源）<textarea id="studio-site-crawl-urls" rows="3"></textarea></label>
+            <label>包含模式<input id="studio-site-crawl-include" type="text" placeholder="逗号分隔，可留空" /></label>
+            <label>排除模式<input id="studio-site-crawl-exclude" type="text" placeholder="逗号分隔，可留空" /></label>
+            <label>关键词<input id="studio-site-crawl-keywords" type="text" placeholder="best-first 关键词" /></label>
+          </div>
+          <h3>采集任务</h3>
+          <div id="studio-site-crawl-jobs" class="studio-orchestration-list"></div>
+          <h3>文档</h3>
+          <div id="studio-site-crawl-documents" class="studio-orchestration-list"></div>
+          <pre id="studio-site-crawl-preview" class="studio-code" hidden></pre>
         </section>
 
         <section id="studio-settings" class="studio-settings" aria-labelledby="studio-settings-heading" hidden>

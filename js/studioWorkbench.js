@@ -42,6 +42,25 @@ module.exports = function setupStudioWorkbench () {
   const orchestrationListStatus = get('studio-orchestration-list-status')
   const orchestrationList = get('studio-orchestration-list')
   const orchestrationNew = get('studio-orchestration-new')
+  const siteCrawlPanel = get('studio-site-crawl')
+  const siteCrawlOpenButton = get('studio-orchestration-site-crawl')
+  const siteCrawlBack = get('studio-site-crawl-back')
+  const siteCrawlStatus = get('studio-site-crawl-status')
+  const siteCrawlSeed = get('studio-site-crawl-seed')
+  const siteCrawlStrategy = get('studio-site-crawl-strategy')
+  const siteCrawlDepth = get('studio-site-crawl-depth')
+  const siteCrawlPages = get('studio-site-crawl-pages')
+  const siteCrawlInterval = get('studio-site-crawl-interval')
+  const siteCrawlDuration = get('studio-site-crawl-duration')
+  const siteCrawlUrlsLabel = get('studio-site-crawl-urls-label')
+  const siteCrawlUrls = get('studio-site-crawl-urls')
+  const siteCrawlInclude = get('studio-site-crawl-include')
+  const siteCrawlExclude = get('studio-site-crawl-exclude')
+  const siteCrawlKeywords = get('studio-site-crawl-keywords')
+  const siteCrawlStart = get('studio-site-crawl-start')
+  const siteCrawlJobs = get('studio-site-crawl-jobs')
+  const siteCrawlDocuments = get('studio-site-crawl-documents')
+  const siteCrawlPreview = get('studio-site-crawl-preview')
   const orchestrationToList = get('studio-orchestration-to-list')
   const orchestrationDelete = get('studio-orchestration-delete')
   const orchestrationAdd = get('studio-orchestration-add')
@@ -195,6 +214,11 @@ module.exports = function setupStudioWorkbench () {
     INVALID_CRAWL_RULES: '请检查来源、字段、分页、限制和去重规则。',
     INVALID_CRAWL_SOURCE: '来源没有返回受支持的数据行。',
     CRAWL_SCOPE_DENIED: '采集来源必须位于绑定站点和配置内。',
+    CRAWL_UNAVAILABLE: '站点采集当前不可用。',
+    CRAWL_READ_FAILED: '采集页面读取失败。',
+    CRAWL_NOT_FOUND: '采集任务不存在或已过期。',
+    USER_PAUSED: '采集任务已暂停。',
+    USER_CANCELLED: '采集任务已取消。',
     INVALID_CURSOR: '站点拒绝了当前检查点。',
     INVALID_PAGINATION: '请选择一个可见的同站链接作为下一页。',
     TABLE_HEADER_MISMATCH: '请把每个字段匹配到唯一的表头。',
@@ -258,6 +282,8 @@ module.exports = function setupStudioWorkbench () {
   let orchestrationBusy = false
   let orchestrationRunning = false
   let orchestrationView = 'list'
+  let siteCrawlPoll = null
+  let siteCrawlSelectedJob = ''
   let pickerTarget = null
   let captureStep = null
   let captureId = ''
@@ -547,7 +573,7 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function orchestrationStepLabel (kind) {
-    return kind === 'click' ? '点击' : kind === 'swipe' ? '滑动' : kind === 'fill' ? '填写' : kind === 'navigate' ? '跳转' : '接口请求'
+    return kind === 'click' ? '点击' : kind === 'swipe' ? '滑动' : kind === 'fill' ? '填写' : kind === 'navigate' ? '跳转' : kind === 'collect' ? '数据采集' : '接口请求'
   }
 
   function resetOrchestration () {
@@ -560,6 +586,7 @@ module.exports = function setupStudioWorkbench () {
   function showOrchestration (open, focus = true) {
     abandonCapture()
     if (open) {
+      if (!siteCrawlPanel.hidden) { siteCrawlPanel.hidden = true; stopSiteCrawlPoll() }
       if (!settings.hidden) showSettings(false, false)
       orchestrationPanel.hidden = false
       main.hidden = true
@@ -596,6 +623,158 @@ module.exports = function setupStudioWorkbench () {
     refreshOrchestrationList().catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error'))
   }
 
+  function setSiteCrawlStatus (message, kind = '') {
+    siteCrawlStatus.textContent = message
+    siteCrawlStatus.hidden = !message
+    siteCrawlStatus.dataset.tone = kind
+  }
+
+  function stopSiteCrawlPoll () {
+    if (siteCrawlPoll) clearInterval(siteCrawlPoll)
+    siteCrawlPoll = null
+  }
+
+  function updateSiteCrawlSeed () {
+    siteCrawlUrlsLabel.hidden = siteCrawlSeed.value !== 'urls'
+  }
+
+  function showSiteCrawl (open = true) {
+    if (open) {
+      if (!selection) { setSiteCrawlStatus('请先绑定当前页面。', 'error'); return }
+      abandonCapture()
+      orchestrationPanel.hidden = true
+      siteCrawlPanel.hidden = false
+      main.hidden = true
+      settingsButton.hidden = true
+      siteCrawlPreview.hidden = true
+      siteCrawlPreview.textContent = ''
+      siteCrawlDocuments.replaceChildren()
+      setSiteCrawlStatus('')
+      updateSiteCrawlSeed()
+      loadSiteCrawls().catch(error => setSiteCrawlStatus(errors[error.message] || error.message, 'error'))
+      stopSiteCrawlPoll()
+      siteCrawlPoll = setInterval(() => { if (!siteCrawlPanel.hidden) loadSiteCrawls().catch(() => {}) }, 1200)
+    } else {
+      stopSiteCrawlPoll()
+      siteCrawlPanel.hidden = true
+      orchestrationPanel.hidden = false
+      showOrchestrationListView()
+    }
+  }
+
+  async function siteCrawlAction (name, id) {
+    if (!selection || !id) return
+    const view = await invoke(name, { contextRef: selection.contextRef, id })
+    setSiteCrawlStatus('任务状态：' + view.status + (view.reason ? ' · ' + view.reason : ''), view.status === 'COMPLETE' ? 'success' : '')
+    await loadSiteCrawls()
+  }
+
+  async function loadSiteCrawls () {
+    if (!selection) return
+    const items = await invoke('list-site-crawls', { contextRef: selection.contextRef })
+    if (!Array.isArray(items)) return
+    siteCrawlJobs.replaceChildren()
+    if (!items.length) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-orchestration-empty'
+      empty.textContent = '还没有站点采集任务。填写范围后点击“开始采集”。'
+      siteCrawlJobs.append(empty)
+      return
+    }
+    for (const job of items) {
+      const card = document.createElement('div')
+      card.className = 'studio-orchestration-card'
+      const head = document.createElement('div')
+      head.className = 'studio-orchestration-card-head'
+      const title = document.createElement('strong')
+      title.textContent = '任务 ' + job.id.slice(0, 8) + ' · ' + job.status + (job.reason ? ' · ' + job.reason : '')
+      head.append(title)
+      const meta = document.createElement('div')
+      meta.className = 'studio-orchestration-card-meta'
+      meta.textContent = '文档 ' + job.count + ' 篇 · 已处理 ' + job.pages + ' 页 · 待处理 ' + job.queued + ' 页 · 重复 ' + job.duplicates
+      const actions = document.createElement('div')
+      actions.className = 'studio-orchestration-card-actions'
+      const addAction = (label, handler) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'studio-button studio-button-secondary studio-button-small'
+        button.textContent = label
+        button.addEventListener('click', event => {
+          event.stopPropagation()
+          handler().catch(error => setSiteCrawlStatus(errors[error.message] || error.message, 'error'))
+        })
+        actions.append(button)
+      }
+      if (job.status === 'RUNNING' || job.status === 'READY') addAction('暂停', () => siteCrawlAction('pause-site-crawl', job.id))
+      if (job.status === 'PAUSED') addAction('继续', () => siteCrawlAction('resume-site-crawl', job.id))
+      if (['READY', 'RUNNING', 'PAUSED'].includes(job.status)) addAction('取消', () => siteCrawlAction('cancel-site-crawl', job.id))
+      addAction('查看文档', async () => { await loadSiteCrawlDocuments(job.id) })
+      addAction('复制 Markdown', async () => {
+        const result = await invoke('export-site-crawl-documents', { contextRef: selection.contextRef, jobId: job.id, format: 'markdown' })
+        await navigator.clipboard.writeText(result.content)
+        setSiteCrawlStatus('已复制 ' + result.count + ' 篇文档的 Markdown。', 'success')
+      })
+      addAction('复制 JSONL', async () => {
+        const result = await invoke('export-site-crawl-documents', { contextRef: selection.contextRef, jobId: job.id, format: 'jsonl' })
+        await navigator.clipboard.writeText(result.content)
+        setSiteCrawlStatus('已复制 ' + result.count + ' 篇文档的 JSONL。', 'success')
+      })
+      card.append(head, meta, actions)
+      siteCrawlJobs.append(card)
+    }
+  }
+
+  async function loadSiteCrawlDocuments (jobId) {
+    if (!selection) return
+    siteCrawlSelectedJob = jobId
+    const docs = await invoke('list-site-crawl-documents', { contextRef: selection.contextRef, jobId, offset: 0, limit: 50 })
+    siteCrawlDocuments.replaceChildren()
+    siteCrawlPreview.hidden = true
+    siteCrawlPreview.textContent = ''
+    if (!Array.isArray(docs) || !docs.length) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-orchestration-empty'
+      empty.textContent = '这个任务还没有文档。'
+      siteCrawlDocuments.append(empty)
+      return
+    }
+    for (const doc of docs) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'studio-orchestration-card'
+      button.textContent = (doc.title || doc.url) + ' · ' + doc.chars + ' 字符' + (doc.status === 'OK' ? '' : ' · ' + doc.status)
+      button.title = doc.url
+      button.addEventListener('click', () => {
+        invoke('read-site-crawl-document', { contextRef: selection.contextRef, id: doc.id, offset: 0, limit: 6000 })
+          .then(result => { siteCrawlPreview.textContent = result.title + '\n' + result.url + '\n\n' + result.text; siteCrawlPreview.hidden = false })
+          .catch(error => setSiteCrawlStatus(errors[error.message] || error.message, 'error'))
+      })
+      siteCrawlDocuments.append(button)
+    }
+  }
+
+  async function startSiteCrawlFromPanel () {
+    if (!selection) { setSiteCrawlStatus('请先绑定当前页面。', 'error'); return }
+    const parseList = value => value.split(',').map(item => item.trim()).filter(Boolean)
+    const seedKind = siteCrawlSeed.value
+    const rules = {
+      mode: 'documents', strategy: siteCrawlStrategy.value,
+      seed: seedKind === 'urls' ? { kind: 'urls', urls: siteCrawlUrls.value.split(/\s+/).map(item => item.trim()).filter(Boolean) } : { kind: seedKind },
+      maxDepth: Number(siteCrawlDepth.value) || 0, maxPages: Number(siteCrawlPages.value) || 1,
+      include: parseList(siteCrawlInclude.value), exclude: parseList(siteCrawlExclude.value), keywords: parseList(siteCrawlKeywords.value),
+      intervalMs: Number(siteCrawlInterval.value) || 0, maxDurationMs: Number(siteCrawlDuration.value) || 60000
+    }
+    siteCrawlStart.disabled = true
+    setSiteCrawlStatus('正在创建采集任务…')
+    try {
+      const view = await invoke('start-site-crawl', { contextRef: selection.contextRef, rules })
+      setSiteCrawlStatus('已创建采集任务 ' + view.id.slice(0, 8) + '。', 'success')
+      await loadSiteCrawls()
+    } catch (error) {
+      setSiteCrawlStatus(errors[error.message] || error.message, 'error')
+    } finally { siteCrawlStart.disabled = false }
+  }
+
   function defaultOrchestrationStep (kind, previous) {
     const id = previous?.id || 'step-' + (orchestration.steps.length + 1) + '-' + Math.random().toString(36).slice(2, 7)
     const previousDefaultName = previous && previous.name === orchestrationStepLabel(previous.kind)
@@ -606,6 +785,21 @@ module.exports = function setupStudioWorkbench () {
       mode: 'manual', value: '', sensitive: false })
     if (kind === 'navigate') return Object.assign(base, { url: previous?.url || '' })
     if (kind === 'swipe') return Object.assign(base, { direction: 'down', distance: 300, durationMs: 300 })
+    if (kind === 'collect') {
+      const mode = previous?.mode === 'structured' ? 'structured' : 'documents'
+      const wait = previous?.wait === 'start' ? 'start' : 'run'
+      if (mode === 'structured') {
+        const rules = previous?.rules && previous.mode === 'structured' ? previous.rules : { source: { kind: 'dom', selector: '' }, fields: [], maxPages: 1, maxRecords: 100, intervalMs: 100, dedupe: [] }
+        return Object.assign(base, { mode, wait, rules })
+      }
+      const rules = previous?.rules && previous.mode === 'documents' ? previous.rules : {}
+      return Object.assign(base, { mode: 'documents', wait, rules: {
+        mode: 'documents', strategy: rules.strategy || 'bfs', seed: rules.seed || { kind: 'links' },
+        maxDepth: rules.maxDepth ?? 1, maxPages: rules.maxPages ?? 10,
+        include: Array.isArray(rules.include) ? rules.include : [], exclude: Array.isArray(rules.exclude) ? rules.exclude : [],
+        keywords: Array.isArray(rules.keywords) ? rules.keywords : [],
+        intervalMs: rules.intervalMs ?? 100, maxDurationMs: rules.maxDurationMs ?? 60000 } })
+    }
     return Object.assign(base, { source: '', requestDelay: { minMs: 200, maxMs: 800 }, inputs: [] })
   }
 
@@ -696,7 +890,7 @@ module.exports = function setupStudioWorkbench () {
       number.textContent = '#' + (index + 1)
       const type = document.createElement('select')
       type.className = 'studio-orchestration-type'
-      for (const kind of ['click', 'swipe', 'fill', 'navigate', 'request']) {
+      for (const kind of ['click', 'swipe', 'fill', 'navigate', 'request', 'collect']) {
         type.append(new Option(orchestrationStepLabel(kind), kind))
       }
       type.value = step.kind
@@ -877,6 +1071,74 @@ module.exports = function setupStudioWorkbench () {
         grid.append(orchestrationLabel('随机最大延迟（ms）', orchestrationInput('number', step.requestDelay?.maxMs ?? 0,
           value => { step.requestDelay.maxMs = Number(value) || 0 }, { min: 0, max: 600000, step: 1 })))
       }
+      if (step.kind === 'collect') {
+        const mode = document.createElement('select')
+        for (const value of ['documents', 'structured']) mode.append(new Option(value === 'documents' ? '站点文档' : '结构化行', value))
+        mode.value = step.mode
+        mode.addEventListener('change', () => {
+          orchestration.steps[index] = defaultOrchestrationStep('collect', { ...step, mode: mode.value, rules: mode.value === step.mode ? step.rules : undefined })
+          renderOrchestrationSteps()
+        })
+        const wait = document.createElement('select')
+        for (const value of ['run', 'start']) wait.append(new Option(value === 'run' ? '有界同步执行' : '后台异步启动', value))
+        wait.value = step.wait === 'start' ? 'start' : 'run'
+        wait.addEventListener('change', () => { step.wait = wait.value })
+        grid.append(orchestrationLabel('采集模式', mode), orchestrationLabel('执行方式', wait))
+        if (step.mode === 'structured') {
+          const raw = orchestrationTextArea(JSON.stringify(step.rules || {}, null, 2), value => {
+            try { step.rules = JSON.parse(value) } catch { /* Keep the last valid object while typing. */ }
+          }, '复用 M4 结构化采集规则 JSON')
+          raw.rows = 8
+          grid.append(orchestrationLabel('采集规则（JSON）', raw, true))
+          const note = document.createElement('p')
+          note.className = 'studio-orchestration-capture-note'
+          note.textContent = '使用现有 DOM/表格/JSON 字段规则；每页最多 100 行，支持 link/cursor 分页。'
+          grid.append(note)
+        } else {
+          if (!step.rules || step.rules.mode !== 'documents') {
+            orchestration.steps[index] = defaultOrchestrationStep('collect', step)
+            renderOrchestrationSteps()
+            return
+          }
+          const rules = step.rules
+          const strategy = document.createElement('select')
+          for (const [value, label] of [['bfs', '广度优先'], ['dfs', '深度优先'], ['best-first', '关键词优先']]) strategy.append(new Option(label, value))
+          strategy.value = rules.strategy
+          strategy.addEventListener('change', () => { rules.strategy = strategy.value })
+          const seedKind = document.createElement('select')
+          for (const [value, label] of [['links', '当前页及同源链接'], ['urls', '手动 URL'], ['sitemap', 'sitemap.xml']]) seedKind.append(new Option(label, value))
+          seedKind.value = rules.seed.kind
+          seedKind.addEventListener('change', () => {
+            rules.seed = seedKind.value === 'urls' ? { kind: 'urls', urls: rules.seed.urls || [] } : { kind: seedKind.value }
+            renderOrchestrationSteps()
+          })
+          grid.append(orchestrationLabel('采集策略', strategy), orchestrationLabel('URL 种子', seedKind))
+          if (rules.seed.kind === 'urls') {
+            const urls = orchestrationTextArea((rules.seed.urls || []).join('\n'), value => {
+              rules.seed.urls = value.split(/\s+/).map(item => item.trim()).filter(Boolean)
+            }, '每行一个同源 URL')
+            grid.append(orchestrationLabel('URL 列表', urls, true))
+          }
+          const list = value => value.join(', ')
+          const parseList = value => value.split(',').map(item => item.trim()).filter(Boolean)
+          const include = orchestrationInput('text', list(rules.include), value => { rules.include = parseList(value) }, { placeholder: '包含模式，逗号分隔' })
+          const exclude = orchestrationInput('text', list(rules.exclude), value => { rules.exclude = parseList(value) }, { placeholder: '排除模式，逗号分隔' })
+          const keywords = orchestrationInput('text', list(rules.keywords), value => { rules.keywords = parseList(value) }, { placeholder: 'best-first 关键词，逗号分隔' })
+          grid.append(orchestrationLabel('包含模式', include), orchestrationLabel('排除模式', exclude), orchestrationLabel('关键词', keywords))
+          grid.append(orchestrationLabel('最大深度（0-5）', orchestrationInput('number', rules.maxDepth,
+            value => { rules.maxDepth = Number(value) || 0 }, { min: 0, max: 5, step: 1 })))
+          grid.append(orchestrationLabel('最多页面（1-200）', orchestrationInput('number', rules.maxPages,
+            value => { rules.maxPages = Number(value) || 1 }, { min: 1, max: 200, step: 1 })))
+          grid.append(orchestrationLabel('间隔（ms）', orchestrationInput('number', rules.intervalMs,
+            value => { rules.intervalMs = Number(value) || 0 }, { min: 0, max: 60000, step: 1 })))
+          grid.append(orchestrationLabel('最长运行（ms）', orchestrationInput('number', rules.maxDurationMs,
+            value => { rules.maxDurationMs = Number(value) || 1000 }, { min: 1000, max: 600000, step: 1000 })))
+          const note = document.createElement('p')
+          note.className = 'studio-orchestration-capture-note'
+          note.textContent = '仅采集当前站点同源页面的清洗后 Markdown 文档和分块，结果保存为文档任务；不占用子 Agent 额度，不传递为后续步骤 outputs。'
+          grid.append(note)
+        }
+      }
       item.append(head, name, grid)
       orchestrationSteps.append(item)
     })
@@ -973,7 +1235,11 @@ module.exports = function setupStudioWorkbench () {
       const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues,
         ...(modelSelect.value && { modelId: modelSelect.value }) })
       if (result.status === 'SUCCEEDED') {
-        status('已执行 ' + result.completed + '/' + result.total + ' 步。', 'success')
+        const artifacts = Array.isArray(result.artifacts) ? result.artifacts : []
+        const notes = artifacts.map(artifact => artifact.kind === 'documents'
+          ? '文档任务 ' + artifact.jobId + '（' + (artifact.count || 0) + ' 篇 · ' + (artifact.status || '') + '）'
+          : '数据集 ' + artifact.datasetId + '（' + (artifact.count || 0) + ' 行）')
+        status('已执行 ' + result.completed + '/' + result.total + ' 步。' + (notes.length ? ' ' + notes.join('；') : ''), 'success')
       } else {
         const position = result.stepIndex ? '第 ' + result.stepIndex + ' 步' : '步骤 ' + (result.stepId || '?')
         const label = result.stepName ? position + '「' + result.stepName + '」' : position
@@ -1943,6 +2209,7 @@ module.exports = function setupStudioWorkbench () {
   function show (open) {
     abandonCapture()
     if (open && !selection) ensureSelection().catch(() => {})
+    if (!siteCrawlPanel.hidden) { siteCrawlPanel.hidden = true; stopSiteCrawlPoll() }
     if (!orchestrationPanel.hidden) showOrchestration(false, false)
     if (!settings.hidden) showSettings(false, false)
     panel.hidden = !open
@@ -2227,6 +2494,11 @@ module.exports = function setupStudioWorkbench () {
       const status = document.createElement('span')
       status.className = 'studio-orchestration-progress-state'
       status.textContent = step.status === 'SUCCEEDED' ? '完成' : step.status === 'RUNNING' ? '执行中' : step.status === 'FAILED' ? '失败' : step.status === 'NEEDS_INPUT' ? '等待输入' : '等待'
+      if (step.artifact) {
+        status.textContent += step.artifact.kind === 'documents'
+          ? ' · 文档 ' + (step.artifact.count ?? 0) + ' 篇'
+          : ' · 数据 ' + (step.artifact.count ?? 0) + ' 行'
+      }
       row.append(marker, label, status)
       list.append(row)
     }
@@ -2665,6 +2937,10 @@ module.exports = function setupStudioWorkbench () {
   })
   orchestrationOpen.addEventListener('click', () => showOrchestration(true))
   orchestrationBack.addEventListener('click', () => showOrchestration(false))
+  siteCrawlOpenButton.addEventListener('click', () => showSiteCrawl(true))
+  siteCrawlBack.addEventListener('click', () => showSiteCrawl(false))
+  siteCrawlSeed.addEventListener('change', () => updateSiteCrawlSeed())
+  siteCrawlStart.addEventListener('click', () => startSiteCrawlFromPanel())
   captureTabChat.addEventListener('click', () => setCaptureView('chat'))
   captureTabResult.addEventListener('click', () => setCaptureView('result'))
   captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
