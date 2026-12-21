@@ -295,6 +295,8 @@
                 <input id="studio-orchestration-name" maxlength="120" placeholder="例如：登录后取数" aria-label="编排名称" />
               </div>
               <div class="studio-orchestration-editor-actions">
+                <button id="studio-orchestration-dry-run" class="studio-button studio-button-secondary" type="button" title="试运行：只校验选择器、参数、JS 语法和采集规则，不点击、不填写、不发送请求、不创建任务。">试运行</button>
+                <button id="studio-orchestration-retry" class="studio-button studio-button-secondary" type="button" hidden title="从失败步骤重试：已成功步骤不会重复执行。">从失败步骤重试</button>
                 <button id="studio-orchestration-run" class="studio-button studio-button-secondary" type="button">执行</button>
                 <button id="studio-orchestration-save" class="studio-button studio-button-primary" type="button">保存</button>
               </div>

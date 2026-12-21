@@ -72,6 +72,8 @@ module.exports = function setupStudioWorkbench () {
   const orchestrationAdd = get('studio-orchestration-add')
   const orchestrationSave = get('studio-orchestration-save')
   const orchestrationRun = get('studio-orchestration-run')
+  const orchestrationDryRun = get('studio-orchestration-dry-run')
+  const orchestrationRetry = get('studio-orchestration-retry')
   const orchestrationSteps = get('studio-orchestration-steps')
   const capturePanel = get('studio-capture')
   const captureBack = get('studio-capture-back')
@@ -289,6 +291,7 @@ module.exports = function setupStudioWorkbench () {
   let orchestrationBusy = false
   let orchestrationRunning = false
   let orchestrationView = 'list'
+  let lastOrchestrationFailure = null
   let siteCrawlPoll = null
   let siteCrawlSelectedJob = ''
   let siteCrawlReaderDoc = null
@@ -586,7 +589,13 @@ module.exports = function setupStudioWorkbench () {
     return kind === 'click' ? '点击' : kind === 'swipe' ? '滑动' : kind === 'fill' ? '填写' : kind === 'navigate' ? '跳转' : kind === 'collect' ? '数据采集' : '接口请求'
   }
 
+  function clearOrchestrationFailure () {
+    lastOrchestrationFailure = null
+    orchestrationRetry.hidden = true
+  }
+
   function resetOrchestration () {
+    clearOrchestrationFailure()
     orchestration = { id: '', name: '', version: 0, steps: [] }
     orchestrationName.value = ''
     renderOrchestrationSteps()
@@ -1374,14 +1383,14 @@ module.exports = function setupStudioWorkbench () {
     }
   }
 
-  async function runOrchestration (item) {
+  async function dryRunOrchestration (item) {
     if (!selection || orchestrationRunning) return
     const id = item?.id || orchestration.id
     const status = orchestrationView === 'editor' ? setOrchestrationStatus : setOrchestrationListStatus
     if (!id) { status('请先保存这组编排。', 'error'); return }
     orchestrationRunning = true
     updateButtons()
-    status('正在执行…')
+    status('正在试运行…')
     try {
       const inputValues = {}
       for (const step of orchestration.steps || []) {
@@ -1394,15 +1403,58 @@ module.exports = function setupStudioWorkbench () {
         }
         if (Object.keys(values).length) inputValues[step.id] = values
       }
+      const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues, dryRun: true,
+        ...(modelSelect.value && { modelId: modelSelect.value }) })
+      const passed = result.steps.filter(step => step.status === 'OK').length
+      const issues = result.steps.filter(step => step.status !== 'OK').map(step => `${step.index}. ${step.name}：${step.status === 'NEEDS_INPUT' ? '需要输入' : '有问题'}${step.code ? '（' + (errors[step.code] || step.code) + '）' : ''}`)
+      status('试运行：' + passed + '/' + result.total + ' 步通过。' + (issues.length ? ' ' + issues.join('；') : ''), result.ok ? 'success' : 'error')
+    } catch (error) {
+      status(errors[error.message] || error.message, 'error')
+    } finally {
+      orchestrationRunning = false
+      updateButtons()
+    }
+  }
+
+  async function runOrchestration (item, retry = null) {
+    if (!selection || orchestrationRunning) return
+    const id = item?.id || orchestration.id
+    const status = orchestrationView === 'editor' ? setOrchestrationStatus : setOrchestrationListStatus
+    if (!id) { status('请先保存这组编排。', 'error'); return }
+    orchestrationRunning = true
+    updateButtons()
+    status('正在执行…')
+    try {
+      const inputValues = retry?.inputValues ? JSON.parse(JSON.stringify(retry.inputValues)) : {}
+      if (!retry) {
+        for (const step of orchestration.steps || []) {
+          if (step.kind !== 'request' || !Array.isArray(step.inputs)) continue
+          const values = {}
+          for (const input of step.inputs) {
+            if (input.mode === 'ai') continue
+            const value = input.defaultValue
+            if (value !== undefined && value !== '') values[input.name] = value
+          }
+          if (Object.keys(values).length) inputValues[step.id] = values
+        }
+      }
       const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues,
+        ...(retry?.stepId && { retryFromStepId: retry.stepId }),
         ...(modelSelect.value && { modelId: modelSelect.value }) })
       if (result.status === 'SUCCEEDED') {
+        clearOrchestrationFailure()
         const artifacts = Array.isArray(result.artifacts) ? result.artifacts : []
         const notes = artifacts.map(artifact => artifact.kind === 'documents'
           ? '文档任务 ' + artifact.jobId + '（' + (artifact.count || 0) + ' 篇 · ' + (artifact.status || '') + '）'
           : '数据集 ' + artifact.datasetId + '（' + (artifact.count || 0) + ' 行）')
-        status('已执行 ' + result.completed + '/' + result.total + ' 步。' + (notes.length ? ' ' + notes.join('；') : ''), 'success')
+        status('已执行 ' + result.completed + '/' + result.total + ' 步。' + (result.skipped ? '（已跳过 ' + result.skipped + ' 步）' : '') + (notes.length ? ' ' + notes.join('；') : ''), 'success')
       } else {
+        lastOrchestrationFailure = { id, stepId: result.stepId, stepKind: result.stepKind, stepIndex: result.stepIndex,
+          inputValues: JSON.parse(JSON.stringify(inputValues)) }
+        orchestrationRetry.hidden = false
+        orchestrationRetry.title = result.stepKind === 'request'
+          ? '失败步骤是接口请求，可能已产生写操作或结果未知；确认页面状态后再重试。'
+          : '从失败步骤重试：已成功步骤不会重复执行。'
         const position = result.stepIndex ? '第 ' + result.stepIndex + ' 步' : '步骤 ' + (result.stepId || '?')
         const label = result.stepName ? position + '「' + result.stepName + '」' : position
         const reason = errors[result.code] || result.message || result.code
@@ -1422,6 +1474,7 @@ module.exports = function setupStudioWorkbench () {
     orchestrationBusy = true
     try {
       const data = await invoke('get-orchestration', { contextRef: selection.contextRef, id })
+      clearOrchestrationFailure()
       orchestration = { id: data.id, name: data.name, version: data.version, steps: data.steps }
       showOrchestrationEditor()
       setOrchestrationStatus('已打开。', 'success')
@@ -3175,6 +3228,17 @@ module.exports = function setupStudioWorkbench () {
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
   orchestrationSave.addEventListener('click', () => request(saveOrchestration))
   orchestrationRun.addEventListener('click', () => runOrchestration())
+  orchestrationDryRun.addEventListener('click', () => dryRunOrchestration(orchestration).catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error')))
+  orchestrationRetry.addEventListener('click', () => {
+    const failure = lastOrchestrationFailure
+    if (!failure || orchestrationRunning) return
+    const detail = failure.stepKind === 'request'
+      ? '失败步骤是接口请求，可能已产生写操作或结果未知，确认页面状态后重试。'
+      : '将只重新执行失败步骤及其后的步骤，已成功步骤不会重复。'
+    if (!window.confirm('从失败步骤重试？' + detail)) return
+    runOrchestration(orchestration, { stepId: failure.stepId, inputValues: failure.inputValues })
+      .catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error'))
+  })
   orchestrationInputConfirm.addEventListener('click', () => submitOrchestrationInput())
   orchestrationInputCancel.addEventListener('click', () => submitOrchestrationInput(true))
   orchestrationInputValue.addEventListener('keydown', event => {
