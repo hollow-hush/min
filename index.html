@@ -434,8 +434,8 @@
             </div>
           </section>
           <div class="studio-orchestration-grid">
-            <label title="URL 种子：links=当前页及页面同源链接；urls=手动同源 URL；sitemap=读取当前站点 /sitemap.xml。示例：links">URL 种子<select id="studio-site-crawl-seed" title="URL 种子：links=当前页及页面同源链接；urls=手动同源 URL；sitemap=读取当前站点 /sitemap.xml。示例：links"><option value="links">当前页及同源链接</option><option value="urls">手动 URL</option><option value="sitemap">sitemap.xml</option></select></label>
-            <label title="采集顺序：BFS 广度优先、DFS 深度优先、best-first 按关键词命中排序。示例：bfs">采集策略<select id="studio-site-crawl-strategy" title="采集顺序：BFS 广度优先、DFS 深度优先、best-first 按关键词命中排序。示例：bfs"><option value="bfs">广度优先</option><option value="dfs">深度优先</option><option value="best-first">关键词优先</option></select></label>
+            <label title="URL 种子：links=当前页及页面同源链接；urls=手动同源 URL；sitemap=读取当前站点 /sitemap.xml。示例：links">URL 种子<select id="studio-site-crawl-seed" title="URL 种子：links=当前页及页面同源链接；urls=手动同源 URL；sitemap=读取当前站点 /sitemap.xml。示例：links"><option value="links">当前页及同源链接</option><option value="urls">手动 URL</option><option value="sitemap">sitemap.xml</option><option value="commoncrawl">Common Crawl 索引</option></select></label>
+            <label title="采集顺序：BFS 广度优先、DFS 深度优先、best-first 按关键词命中排序。示例：bfs">采集策略<select id="studio-site-crawl-strategy" title="采集顺序：BFS 广度优先、DFS 深度优先、best-first 按关键词命中排序。示例：bfs"><option value="bfs">广度优先</option><option value="dfs">深度优先</option><option value="best-first">关键词优先</option><option value="adaptive">自适应（查询饱和停止）</option></select></label>
             <label title="最大深度：从种子页面开始的链接跳转层数；0=只采种子页，1=种子页+种子页里的链接。示例：1">最大深度<input id="studio-site-crawl-depth" type="number" min="0" max="5" step="1" value="1" title="最大深度：从种子页面开始的链接跳转层数；0=只采种子页，1=种子页+种子页里的链接。示例：1" /></label>
             <label title="最多页面：本次任务最多访问并处理的页面数，1-200。示例：10">最多页面<input id="studio-site-crawl-pages" type="number" min="1" max="200" step="1" value="10" title="最多页面：本次任务最多访问并处理的页面数，1-200。示例：10" /></label>
             <label title="间隔（毫秒）：每处理完一页后的等待时间，避免请求过快。示例：200">间隔（ms）<input id="studio-site-crawl-interval" type="number" min="0" max="60000" step="1" value="100" title="间隔（毫秒）：每处理完一页后的等待时间，避免请求过快。示例：200" /></label>
@@ -444,6 +444,10 @@
             <label title="包含模式：逗号分隔的 URL 匹配规则（正则或子串）；URL 必须命中至少一个才采集；留空表示全部。示例：/docs/,/guide/">包含模式<input id="studio-site-crawl-include" type="text" placeholder="逗号分隔，例如 /docs/,/guide/" title="包含模式：逗号分隔的 URL 匹配规则（正则或子串）；URL 必须命中至少一个才采集；留空表示全部。示例：/docs/,/guide/" /></label>
             <label title="排除模式：逗号分隔的 URL 匹配规则；命中任意一个就跳过。示例：/login,logout,/tag/">排除模式<input id="studio-site-crawl-exclude" type="text" placeholder="逗号分隔，例如 /login,logout" title="排除模式：逗号分隔的 URL 匹配规则；命中任意一个就跳过。示例：/login,logout,/tag/" /></label>
             <label title="关键词：仅用于 best-first 排序，不用于过滤；逗号分隔。示例：接口,签名,加密">关键词<input id="studio-site-crawl-keywords" type="text" placeholder="best-first 关键词，例如 接口,签名" title="关键词：仅用于 best-first 排序，不用于过滤；逗号分隔。示例：接口,签名,加密" /></label>
+            <label title="查询：adaptive 策略必需，用于 URL 优先排序、关键词内容过滤和饱和判断。示例：接口 签名">查询<input id="studio-site-crawl-query" type="text" placeholder="例如：接口 签名" title="查询：adaptive 策略必需，用于 URL 优先排序、关键词内容过滤和饱和判断。示例：接口 签名" /></label>
+            <label title="饱和页数：adaptive 连续 N 页没有命中查询时停止，默认 3。示例：2">饱和页数<input id="studio-site-crawl-saturation" type="number" min="1" max="20" step="1" value="3" title="饱和页数：adaptive 连续 N 页没有命中查询时停止，默认 3。示例：2" /></label>
+            <label title="内容过滤：none=保存完整清洗正文；keywords=只保存命中查询的相关分块。示例：keywords">内容过滤<select id="studio-site-crawl-filter" title="内容过滤：none=保存完整清洗正文；keywords=只保存命中查询的相关分块。示例：keywords"><option value="none">不过滤</option><option value="keywords">关键词分块过滤</option></select></label>
+            <label class="wide" title="跨域允许列表：每行一个完整 origin，默认只采集当前站点同源页面。示例：https://example.com">允许的跨域 origin<textarea id="studio-site-crawl-origins" rows="2" placeholder="每行一个 origin，例如 https://example.com" title="跨域允许列表：每行一个完整 origin，默认只采集当前站点同源页面。示例：https://example.com"></textarea></label>
           </div>
           <details class="studio-site-crawl-help">
             <summary>参数说明与示例</summary>
@@ -727,6 +731,9 @@
                     <p id="studio-storage-result" class="studio-note"></p>
                   </div>
                 </details>
+                <span class="studio-settings-subhead">兼容入口</span>
+                <label class="studio-check"><input type="checkbox" id="studio-legacy-recording" /><span>显示旧录制 / Skill 工作台入口（兼容模式）</span></label>
+                <p class="studio-note">默认隐藏旧的“开始录制、回放原操作、分析并生成 JS”入口；旧数据和兼容 API 仍保留，可按需开启。</p>
                 <span class="studio-settings-subhead">本地运行数据</span>
                 <button id="studio-cleanup-data" class="studio-button studio-button-secondary">清理保留的运行记录</button>
                 <p id="studio-cleanup-status" class="studio-note" role="status"></p>

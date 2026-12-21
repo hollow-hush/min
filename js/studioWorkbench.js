@@ -57,6 +57,10 @@ module.exports = function setupStudioWorkbench () {
   const siteCrawlInclude = get('studio-site-crawl-include')
   const siteCrawlExclude = get('studio-site-crawl-exclude')
   const siteCrawlKeywords = get('studio-site-crawl-keywords')
+  const siteCrawlQuery = get('studio-site-crawl-query')
+  const siteCrawlSaturation = get('studio-site-crawl-saturation')
+  const siteCrawlFilter = get('studio-site-crawl-filter')
+  const siteCrawlOrigins = get('studio-site-crawl-origins')
   const siteCrawlStart = get('studio-site-crawl-start')
   const siteCrawlJobs = get('studio-site-crawl-jobs')
   const siteCrawlDocuments = get('studio-site-crawl-documents')
@@ -901,11 +905,17 @@ module.exports = function setupStudioWorkbench () {
     if (!selection) { setSiteCrawlStatus('请先绑定当前页面。', 'error'); return }
     const parseList = value => value.split(',').map(item => item.trim()).filter(Boolean)
     const seedKind = siteCrawlSeed.value
+    const query = siteCrawlQuery.value.trim()
+    const origins = siteCrawlOrigins.value.split(/\s+/).map(item => item.trim()).filter(Boolean)
     const rules = {
       mode: 'documents', strategy: siteCrawlStrategy.value,
       seed: seedKind === 'urls' ? { kind: 'urls', urls: siteCrawlUrls.value.split(/\s+/).map(item => item.trim()).filter(Boolean) } : { kind: seedKind },
       maxDepth: Number(siteCrawlDepth.value) || 0, maxPages: Number(siteCrawlPages.value) || 1,
       include: parseList(siteCrawlInclude.value), exclude: parseList(siteCrawlExclude.value), keywords: parseList(siteCrawlKeywords.value),
+      ...(query && { query }),
+      ...(query && Number(siteCrawlSaturation.value) && { saturationPages: Number(siteCrawlSaturation.value) }),
+      ...(siteCrawlFilter.value !== 'none' && { contentFilter: siteCrawlFilter.value }),
+      ...(origins.length && { allowedOrigins: origins }),
       intervalMs: Number(siteCrawlInterval.value) || 0, maxDurationMs: Number(siteCrawlDuration.value) || 60000
     }
     siteCrawlStart.disabled = true
@@ -1265,12 +1275,12 @@ module.exports = function setupStudioWorkbench () {
           }
           const rules = step.rules
           const strategy = document.createElement('select')
-          for (const [value, label] of [['bfs', '广度优先'], ['dfs', '深度优先'], ['best-first', '关键词优先']]) strategy.append(new Option(label, value))
+          for (const [value, label] of [['bfs', '广度优先'], ['dfs', '深度优先'], ['best-first', '关键词优先'], ['adaptive', '自适应（查询饱和停止）']]) strategy.append(new Option(label, value))
           strategy.value = rules.strategy
           strategy.title = '遍历顺序：bfs 广度优先；dfs 深度优先；best-first 按关键词命中数优先。示例：bfs'
           strategy.addEventListener('change', () => { rules.strategy = strategy.value })
           const seedKind = document.createElement('select')
-          for (const [value, label] of [['links', '当前页及同源链接'], ['urls', '手动 URL'], ['sitemap', 'sitemap.xml']]) seedKind.append(new Option(label, value))
+          for (const [value, label] of [['links', '当前页及同源链接'], ['urls', '手动 URL'], ['sitemap', 'sitemap.xml'], ['commoncrawl', 'Common Crawl 索引']]) seedKind.append(new Option(label, value))
           seedKind.value = rules.seed.kind
           seedKind.title = 'URL 种子：links=当前页及同源链接；urls=手动同源 URL；sitemap=读取 /sitemap.xml。示例：links'
           seedKind.addEventListener('change', () => {
@@ -1294,6 +1304,21 @@ module.exports = function setupStudioWorkbench () {
           exclude.title = '排除模式：逗号分隔的 URL 匹配规则；命中任意一个就跳过。示例：/login,logout,/tag/'
           keywords.title = '关键词：仅用于 best-first 排序，不用于过滤；逗号分隔。示例：接口,签名,加密'
           grid.append(orchestrationLabel('包含模式', include), orchestrationLabel('排除模式', exclude), orchestrationLabel('关键词', keywords))
+          const query = orchestrationInput('text', rules.query || '', value => { const trimmed = value.trim(); if (trimmed) rules.query = trimmed; else delete rules.query }, { placeholder: 'adaptive 必需，例如：接口 签名' })
+          query.title = '查询：adaptive 策略必需，也用于关键词内容过滤和饱和判断；留空则删除。示例：接口 签名'
+          const filter = document.createElement('select')
+          for (const [value, label] of [['none', '不过滤'], ['keywords', '关键词分块过滤']]) filter.append(new Option(label, value))
+          filter.value = rules.contentFilter || 'none'
+          filter.title = '内容过滤：none 保存完整清洗正文；keywords 只保存命中查询的相关分块。'
+          filter.addEventListener('change', () => { if (filter.value === 'none') delete rules.contentFilter; else rules.contentFilter = filter.value })
+          const saturation = orchestrationInput('number', rules.saturationPages ?? 3, value => { rules.saturationPages = Number(value) || 3 }, { min: 1, max: 20, step: 1 })
+          saturation.title = '饱和页数：adaptive 连续 N 页没有命中查询时停止，默认 3。示例：2'
+          const origins = orchestrationInput('text', Array.isArray(rules.allowedOrigins) ? rules.allowedOrigins.join(', ') : '', value => {
+            const items = value.split(',').map(item => item.trim()).filter(Boolean)
+            if (items.length) rules.allowedOrigins = items; else delete rules.allowedOrigins
+          }, { placeholder: '每行/逗号分隔 origin，例如 https://example.com' })
+          origins.title = '跨域允许列表：逗号分隔完整 origin；默认只采集同源页面。示例：https://example.com'
+          grid.append(orchestrationLabel('查询', query), orchestrationLabel('内容过滤', filter), orchestrationLabel('饱和页数', saturation), orchestrationLabel('允许的跨域 origin', origins))
           const depth = orchestrationInput('number', rules.maxDepth, value => { rules.maxDepth = Number(value) || 0 }, { min: 0, max: 5, step: 1 })
           depth.title = '最大深度：从种子页面开始的链接跳转层数；0=只采种子页，1=种子页+其链接。示例：1'
           const pages = orchestrationInput('number', rules.maxPages, value => { rules.maxPages = Number(value) || 1 }, { min: 1, max: 200, step: 1 })
@@ -3405,6 +3430,19 @@ module.exports = function setupStudioWorkbench () {
   let replaying = false
   const demoChatExit = get('studio-demo-chat-exit')
   const demoIncludeStatic = get('studio-demo-include-static')
+  const legacyRecordingToggle = get('studio-legacy-recording')
+  let legacyRecordingEnabled = false
+  try { legacyRecordingEnabled = localStorage.getItem('studio-legacy-recording') === 'true' } catch { /* Preferences are optional. */ }
+  const applyLegacyRecordingEntry = () => {
+    legacyRecordingToggle.checked = legacyRecordingEnabled
+    for (const element of document.querySelectorAll('.studio-recording-controls, #studio-demo-settings')) element.hidden = !legacyRecordingEnabled
+  }
+  legacyRecordingToggle.addEventListener('change', () => {
+    legacyRecordingEnabled = legacyRecordingToggle.checked
+    try { localStorage.setItem('studio-legacy-recording', String(legacyRecordingEnabled)) } catch { /* Preferences are optional. */ }
+    applyLegacyRecordingEntry()
+  })
+  applyLegacyRecordingEntry()
   try { demoIncludeStatic.checked = localStorage.getItem('studio-demo-include-static') === 'true' } catch { /* Preferences are optional. */ }
   demoIncludeStatic.addEventListener('change', () => {
     try { localStorage.setItem('studio-demo-include-static', String(demoIncludeStatic.checked)) } catch { /* Preferences are optional. */ }
