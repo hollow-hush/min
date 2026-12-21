@@ -12,6 +12,7 @@ const studioCommandErrors = new Set([
   'SKILL_NOT_FOUND', 'INVALID_SKILL_INPUTS', 'SKILL_TOOL_VERSION_CHANGED',
   'INVALID_CRAWL_RULES', 'INVALID_CRAWL_SOURCE', 'CRAWL_UNAVAILABLE', 'CRAWL_SCOPE_DENIED',
   'CRAWL_READ_FAILED', 'CRAWL_NOT_FOUND', 'USER_PAUSED', 'USER_CANCELLED', 'INVALID_CURSOR', 'INVALID_PAGINATION', 'INVALID_TABLE', 'TABLE_HEADER_MISMATCH', 'EXPORT_UNAVAILABLE',
+  'EXPORT_FAILED',
   'SCHEDULER_UNAVAILABLE', 'INVALID_SCHEDULE', 'INVALID_SCHEDULE_RULE', 'INVALID_TIME_ZONE', 'SCHEDULE_UNSUPPORTED_TOOL', 'TEMPORAL_UNAVAILABLE',
   'INVALID_LOG_LEVEL', 'LOG_UNAVAILABLE', 'REPLAY_INCOMPLETE', 'REPLAY_START_PAGE_MISMATCH', 'WORKFLOW_UNAVAILABLE', 'INVALID_WORKFLOW_SOURCE',
   'INVALID_ORCHESTRATION', 'ORCHESTRATION_NOT_FOUND', 'UNSUPPORTED_STEP', 'UNSUPPORTED_LOCATOR',
@@ -59,6 +60,15 @@ function studioGetService () {
         const window = studioWindow(owner)
         if (!window) throw new Error('PERMISSION_DENIED')
         const choice = await dialog.showSaveDialog(window.win, { title: 'Export dataset', defaultPath, filters: [{ name: format.toUpperCase(), extensions: [format] }] })
+        return choice.canceled ? undefined : choice.filePath
+      },
+      chooseDocumentDestination: async (owner, { defaultPath, format }) => {
+        const window = studioWindow(owner)
+        if (!window) throw new Error('PERMISSION_DENIED')
+        const choice = await dialog.showSaveDialog(window.win, {
+          title: format === 'jsonl' ? '导出文档 JSONL' : '导出文档 Markdown', defaultPath,
+          filters: [{ name: format === 'jsonl' ? 'JSON Lines' : 'Markdown', extensions: [format === 'jsonl' ? 'jsonl' : 'md'] }]
+        })
         return choice.canceled ? undefined : choice.filePath
       },
       saveWorkflowFile: async (owner, source) => {
@@ -202,6 +212,7 @@ const studioHandlers = {
   'workbench:read-site-crawl-document': 'readSiteCrawlDocument',
   'workbench:search-site-crawl-documents': 'searchSiteCrawlDocuments',
   'workbench:export-site-crawl-documents': 'exportSiteCrawlDocuments',
+  'workbench:export-site-crawl-documents-file': 'exportSiteCrawlDocumentsToFile',
   'workbench:resume-orchestration': 'resumeOrchestration',
   'workbench:start-picker': 'startPicker',
   'workbench:cancel-picker': 'cancelPicker',

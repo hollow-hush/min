@@ -3011,6 +3011,7 @@ p.studio-note {
 }
 .studio-orchestration-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 3px;

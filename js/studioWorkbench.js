@@ -229,6 +229,7 @@ module.exports = function setupStudioWorkbench () {
     INVALID_PAGINATION: '请选择一个可见的同站链接作为下一页。',
     TABLE_HEADER_MISMATCH: '请把每个字段匹配到唯一的表头。',
     PAGE_ROWS_LIMIT: '这个页面超过 100 行，请缩小行选择或分页。',
+    EXPORT_FAILED: '文件保存失败，请选择可写位置后重试。',
     EXPORT_WRITE_FAILED: '文件保存失败，请选择可写位置后重试。',
     EXPORT_NO_SPACE: '目标磁盘空间不足，无法完成导出。',
     INVALID_SCHEDULE: '请选择未来时间的调度。',
@@ -727,6 +728,16 @@ module.exports = function setupStudioWorkbench () {
         await navigator.clipboard.writeText(result.content)
         setSiteCrawlStatus('已复制 ' + result.count + ' 篇文档的 JSONL。', 'success')
       })
+      addAction('导出 MD 文件', async () => {
+        const result = await invoke('export-site-crawl-documents-file', { contextRef: selection.contextRef, jobId: job.id, format: 'markdown' })
+        if (result.cancelled) return
+        setSiteCrawlStatus('已导出 ' + result.count + ' 篇文档到 ' + result.path, 'success')
+      })
+      addAction('导出 JSONL 文件', async () => {
+        const result = await invoke('export-site-crawl-documents-file', { contextRef: selection.contextRef, jobId: job.id, format: 'jsonl' })
+        if (result.cancelled) return
+        setSiteCrawlStatus('已导出 ' + result.count + ' 篇文档到 ' + result.path, 'success')
+      })
       if (['COMPLETE', 'PAUSED', 'CANCELLED'].includes(job.status)) addAction('删除', async () => {
         if (!window.confirm('删除这个采集任务及其所有文档？')) return
         await invoke('delete-site-crawl', { contextRef: selection.contextRef, id: job.id })
@@ -910,10 +921,16 @@ module.exports = function setupStudioWorkbench () {
     if (kind === 'navigate') return Object.assign(base, { url: previous?.url || '' })
     if (kind === 'swipe') return Object.assign(base, { direction: 'down', distance: 300, durationMs: 300 })
     if (kind === 'collect') {
-      const mode = previous?.mode === 'structured' ? 'structured' : 'documents'
+      const mode = previous?.mode === 'structured' ? 'structured' : previous?.mode === 'request' ? 'request' : 'documents'
       const wait = previous?.wait === 'start' ? 'start' : 'run'
       if (mode === 'structured') {
         const rules = previous?.rules && previous.mode === 'structured' ? previous.rules : { source: { kind: 'dom', selector: '' }, fields: [], maxPages: 1, maxRecords: 100, intervalMs: 100, dedupe: [] }
+        return Object.assign(base, { mode, wait, rules })
+      }
+      if (mode === 'request') {
+        const rules = previous?.rules && previous.mode === 'request' ? previous.rules : {
+          source: { kind: 'request-js', selector: '$.items' }, fields: [{ name: 'name', location: '$.name', required: true, type: 'string' }],
+          js: "return { items: [], nextCursor: null }", maxPages: 1, maxRecords: 100, intervalMs: 100, dedupe: [] }
         return Object.assign(base, { mode, wait, rules })
       }
       const rules = previous?.rules && previous.mode === 'documents' ? previous.rules : {}
@@ -1198,7 +1215,7 @@ module.exports = function setupStudioWorkbench () {
       }
       if (step.kind === 'collect') {
         const mode = document.createElement('select')
-        for (const value of ['documents', 'structured']) mode.append(new Option(value === 'documents' ? '站点文档' : '结构化行', value))
+        for (const value of ['documents', 'structured', 'request']) mode.append(new Option(value === 'documents' ? '站点文档' : value === 'structured' ? '结构化行' : '接口请求（请求 JS）', value))
         mode.value = step.mode
         mode.addEventListener('change', () => {
           orchestration.steps[index] = defaultOrchestrationStep('collect', { ...step, mode: mode.value, rules: mode.value === step.mode ? step.rules : undefined })
@@ -1207,23 +1224,29 @@ module.exports = function setupStudioWorkbench () {
         const wait = document.createElement('select')
         for (const value of ['run', 'start']) wait.append(new Option(value === 'run' ? '有界同步执行' : '后台异步启动', value))
         wait.value = step.wait === 'start' ? 'start' : 'run'
+        if (step.mode === 'request') { wait.value = 'run'; wait.disabled = true }
         wait.addEventListener('change', () => { step.wait = wait.value })
-        mode.title = '站点文档：抓取同源页面并清洗成 Markdown 文档；结构化行：复用 M4 的 DOM/表格/JSON 字段规则采集数据行。'
+        mode.title = '站点文档：抓取同源页面并清洗成 Markdown 文档；结构化行：复用 M4 的 DOM/表格/JSON 字段规则采集数据行；接口请求：运行鉴权/签名请求 JS 采集分页 JSON 行。'
         wait.title = 'run=等待采集完成或达到上限；start=创建后台任务后立即继续执行下一步。'
         const collectNote = document.createElement('p')
         collectNote.className = 'studio-orchestration-capture-note'
-        collectNote.textContent = '编排中的数据采集步骤：随编排保存和执行，可与其他步骤串联。documents 模式创建站点文档采集任务，structured 模式复用 M4 行采集规则；产物只作为步骤结果引用，不会自动传给后续步骤。需要独立管理任务、查看/删除文档时，请使用编排列表里的“站点采集”。'
+        collectNote.textContent = '编排中的数据采集步骤：随编排保存和执行，可与其他步骤串联。documents 模式创建站点文档采集任务；structured 模式复用 M4 行采集规则；request 模式运行请求 JS 采集接口行数据。产物只作为步骤结果引用，不会自动传给后续步骤。需要独立管理任务、查看/删除文档时，请使用编排列表里的“站点采集”。'
         grid.append(orchestrationLabel('采集模式', mode), orchestrationLabel('执行方式', wait), collectNote)
-        if (step.mode === 'structured') {
+        if (step.mode === 'structured' || step.mode === 'request') {
+          const isRequest = step.mode === 'request'
           const raw = orchestrationTextArea(JSON.stringify(step.rules || {}, null, 2), value => {
             try { step.rules = JSON.parse(value) } catch { /* Keep the last valid object while typing. */ }
-          }, '复用 M4 结构化采集规则 JSON')
-          raw.rows = 8
-          raw.title = '结构化行采集规则（M4）。示例：{"source":{"kind":"dom","selector":"#items .item"},"fields":[{"name":"name","location":".name","required":true,"type":"string"}],"maxPages":1,"maxRecords":100,"intervalMs":100,"dedupe":[]}'
-          grid.append(orchestrationLabel('采集规则（JSON）', raw, true))
+          }, isRequest ? '请求 JS 接口采集规则 JSON' : '复用 M4 结构化采集规则 JSON')
+          raw.rows = 10
+          raw.title = isRequest
+            ? '接口采集规则：js 在页面上下文运行，可用 ctx.request / 页面会话和 window 函数；返回 {items,nextCursor}；source.selector 指向行数组（默认 $.items）；fields 用 $.字段 映射行字段。示例：{"source":{"kind":"request-js","selector":"$.items"},"fields":[{"name":"name","location":"$.name","required":true,"type":"string"}],"js":"const res = await ctx.request({url:location.origin + \'/api/list\'}); return {items:res.data.items,nextCursor:res.data.nextCursor}","maxPages":1,"maxRecords":100,"intervalMs":100,"dedupe":[]}'
+            : '结构化行采集规则（M4）。示例：{"source":{"kind":"dom","selector":"#items .item"},"fields":[{"name":"name","location":".name","required":true,"type":"string"}],"maxPages":1,"maxRecords":100,"intervalMs":100,"dedupe":[]}'
+          grid.append(orchestrationLabel(isRequest ? '接口采集规则（JSON）' : '采集规则（JSON）', raw, true))
           const note = document.createElement('p')
           note.className = 'studio-orchestration-capture-note'
-          note.textContent = '使用现有 DOM/表格/JSON 字段规则；每页最多 100 行，支持 link/cursor 分页。'
+          note.textContent = isRequest
+            ? 'request 模式运行请求 JS 采集接口行数据，复用鉴权/加密接口分析产物；JS 返回 {items,nextCursor}，支持字段映射、去重和分页上限；JS 与 inputs 加密保存，凭据不写入规则。'
+            : '使用现有 DOM/表格/JSON 字段规则；每页最多 100 行，支持 link/cursor 分页。'
           grid.append(note)
         } else {
           if (!step.rules || step.rules.mode !== 'documents') {
@@ -4058,7 +4081,7 @@ module.exports = function setupStudioWorkbench () {
   get('studio-cleanup-data').addEventListener('click', () => request(async () => {
     const cleanup = await invoke('cleanup-studio-data', {})
     get('studio-cleanup-status').textContent = cleanup.cancelled ? '清理已取消。' :
-      `${cleanup.runsDeleted} 条已完成运行已清理 · ${cleanup.bodiesEvicted} 个网络预览已移除`
+      `${cleanup.runsDeleted} 条已完成运行已清理 · ${cleanup.bodiesEvicted} 个网络预览已移除 · ${cleanup.documentsDeleted || 0} 个过期采集任务已清理`
   }))
   async function showDiagnostics () {
     const scope = get('studio-diagnostics-scope')
