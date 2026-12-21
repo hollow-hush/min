@@ -159,6 +159,9 @@ module.exports = function setupStudioWorkbench () {
     INVALID_ORCHESTRATION: '请检查编排名称、步骤字段和延迟。',
     ORCHESTRATION_NOT_FOUND: '编排不存在或已被删除。',
     UNSUPPORTED_STEP: '当前版本还不能执行滑动或 AI 填写步骤。',
+    INVALID_OUTPUTS: '请求输出必须返回 { outputs: { ... } }。',
+    MISSING_OUTPUT: '缺少声明的必填输出。',
+    INVALID_OUTPUT_TYPE: '输出值类型与声明不符。',
     REQUEST_SOURCE_EMPTY: '请求步骤还没有可执行的 JS。',
     MISSING_INPUT: '请求步骤缺少必填输入参数，请在编辑器中填写后重试。',
     INVALID_INPUT: '请求输入参数类型不正确。',
@@ -1243,7 +1246,6 @@ module.exports = function setupStudioWorkbench () {
         const wait = document.createElement('select')
         for (const value of ['run', 'start']) wait.append(new Option(value === 'run' ? '有界同步执行' : '后台异步启动', value))
         wait.value = step.wait === 'start' ? 'start' : 'run'
-        if (step.mode === 'request') { wait.value = 'run'; wait.disabled = true }
         wait.addEventListener('change', () => { step.wait = wait.value })
         mode.title = '站点文档：抓取同源页面并清洗成 Markdown 文档；结构化行：复用 M4 的 DOM/表格/JSON 字段规则采集数据行；接口请求：运行鉴权/签名请求 JS 采集分页 JSON 行。'
         wait.title = 'run=等待采集完成或达到上限；start=创建后台任务后立即继续执行下一步。'
@@ -1501,6 +1503,12 @@ module.exports = function setupStudioWorkbench () {
       const data = await invoke('get-orchestration', { contextRef: selection.contextRef, id })
       clearOrchestrationFailure()
       orchestration = { id: data.id, name: data.name, version: data.version, steps: data.steps }
+      if (data.lastFailure?.stepId) {
+        lastOrchestrationFailure = { id: data.id, stepId: data.lastFailure.stepId, stepKind: data.lastFailure.stepKind,
+          stepIndex: data.lastFailure.stepIndex, inputValues: {} }
+        orchestrationRetry.hidden = false
+        orchestrationRetry.title = '从上次中断的步骤重试：已成功步骤不会重复执行，输入使用当前编排默认值。'
+      }
       showOrchestrationEditor()
       setOrchestrationStatus('已打开。', 'success')
     } finally {
@@ -3443,6 +3451,14 @@ module.exports = function setupStudioWorkbench () {
     applyLegacyRecordingEntry()
   })
   applyLegacyRecordingEntry()
+  get('studio-legacy-export').addEventListener('click', async () => {
+    const status = get('studio-legacy-status')
+    try {
+      const data = await invoke('export-legacy-data', {})
+      await navigator.clipboard.writeText(JSON.stringify(data, null, 2))
+      status.textContent = '已复制旧数据：' + data.drafts.length + ' 份草稿、' + data.published.length + ' 份已发布 Skill。'
+    } catch (error) { status.textContent = errors[error.message] || error.message }
+  })
   try { demoIncludeStatic.checked = localStorage.getItem('studio-demo-include-static') === 'true' } catch { /* Preferences are optional. */ }
   demoIncludeStatic.addEventListener('change', () => {
     try { localStorage.setItem('studio-demo-include-static', String(demoIncludeStatic.checked)) } catch { /* Preferences are optional. */ }
