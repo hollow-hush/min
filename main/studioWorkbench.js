@@ -195,6 +195,7 @@ const studioHandlers = {
   'workbench:pause-site-crawl': 'pauseSiteCrawl',
   'workbench:resume-site-crawl': 'resumeSiteCrawl',
   'workbench:cancel-site-crawl': 'cancelSiteCrawl',
+  'workbench:delete-site-crawl': 'deleteSiteCrawl',
   'workbench:list-site-crawls': 'listSiteCrawls',
   'workbench:get-site-crawl': 'getSiteCrawl',
   'workbench:list-site-crawl-documents': 'listSiteCrawlDocuments',
