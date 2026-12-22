@@ -582,7 +582,7 @@ module.exports = function setupStudioWorkbench () {
     try {
       const result = await invoke('read-page-content', { contextRef: selection.contextRef })
       pageContentMeta.textContent = (result.title || '页面') + ' · ' + (result.content?.markdown?.length || 0) + ' 字符' + (result.content?.truncated ? ' · 已截断' : '')
-      pageContentBody.textContent = result.content?.markdown || ''
+      pageContentBody.replaceChildren(renderMarkdown(result.content?.markdown || ''))
     } catch (error) { pageContentMeta.textContent = errors[error.message] || error.message }
   }
   async function loadCollectionRetrySettings () {
@@ -622,7 +622,7 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function orchestrationStepLabel (kind) {
-    return kind === 'click' ? '点击' : kind === 'swipe' ? '滑动' : kind === 'fill' ? '填写' : kind === 'navigate' ? '跳转' : kind === 'collect' ? '数据采集（旧）' : kind === 'loop' ? '数据提取' : '接口请求'
+    return kind === 'click' ? '点击' : kind === 'swipe' ? '滑动' : kind === 'fill' ? '填写' : kind === 'navigate' ? '跳转' : kind === 'collect' ? '数据采集（旧）' : kind === 'loop' ? '循环' : '接口请求'
   }
 
   function clearOrchestrationFailure () {
@@ -887,6 +887,27 @@ module.exports = function setupStudioWorkbench () {
         const authArea = orchestrationTextArea(step.authSource || '', value => { if (value) step.authSource = value; else delete step.authSource },
           '可选：一次性鉴权 JS；可读取 ctx.inputs，返回 auth 上下文供请求 JS 通过 ctx.auth 使用')
         grid.append(orchestrationLabel('鉴权 JS（可选，只执行一次）', authArea, true))
+        const collectToggle = document.createElement('label'); collectToggle.className = 'studio-check'
+        const collectCheck = document.createElement('input'); collectCheck.type = 'checkbox'; collectCheck.checked = Boolean(step.collect)
+        collectCheck.addEventListener('change', () => {
+          if (collectCheck.checked) step.collect = step.collect || { fields: [{ name: 'name', location: '$.name', type: 'string', required: true }], responseSelector: '$.items', dedupe: [] }
+          else delete step.collect
+          renderOrchestrationSteps()
+        })
+        collectToggle.append(collectCheck, document.createTextNode(' 启用采集输出（在循环节点中每页写入数据集）'))
+        grid.append(collectToggle)
+        if (step.collect) {
+          const collectFields = orchestrationTextArea(JSON.stringify(step.collect.fields || [], null, 2), value => {
+            try { step.collect.fields = JSON.parse(value) } catch { /* Keep the last valid fields while typing. */ }
+          }, '从响应行提取的字段规则 JSON')
+          collectFields.rows = 6; collectFields.spellcheck = false
+          grid.append(orchestrationLabel('采集字段（JSON）', collectFields, true))
+          grid.append(orchestrationLabel('响应行路径', orchestrationInput('text', step.collect.responseSelector || '$.items', value => { step.collect.responseSelector = value }, { placeholder: '$.items' })))
+          grid.append(orchestrationLabel('采集去重字段（逗号分隔）', orchestrationInput('text', (step.collect.dedupe || []).join(', '), value => { step.collect.dedupe = value.split(',').map(item => item.trim()).filter(Boolean) }, { placeholder: '例如 orderNo' })))
+          const collectNote = document.createElement('p'); collectNote.className = 'studio-orchestration-capture-note'
+          collectNote.textContent = '请求 JS 每页返回 { items, nextCursor }；循环节点引用此请求步骤后，才会按页写入数据集。未启用采集时，请求步骤只执行请求，不产生 dataset。'
+          grid.append(collectNote)
+        }
         if (step.analysis && step.analysis.targetRequest) {
           const analysisBox = document.createElement('div')
           analysisBox.className = 'studio-orchestration-analysis'
@@ -1034,15 +1055,15 @@ module.exports = function setupStudioWorkbench () {
           requestSelect.addEventListener('change', () => { step.requestStepId = requestSelect.value })
           if (!step.requestStepId) step.requestStepId = requestSelect.value
           grid.append(orchestrationLabel('请求步骤', requestSelect))
-          const responseSelector = orchestrationInput('text', step.responseSelector || '$.items', value => { step.responseSelector = value }, { placeholder: '$.items' })
-          grid.append(orchestrationLabel('响应行路径', responseSelector))
-          grid.append((() => { const p = document.createElement('p'); p.className = 'studio-orchestration-capture-note'; p.textContent = '请求步骤的 authSource 一次性执行一次；source 每页执行，可读取 ctx.loop={page,cursor} 和 ctx.auth，并返回 {items,nextCursor}。'; return p })())
+          grid.append((() => { const p = document.createElement('p'); p.className = 'studio-orchestration-capture-note'; p.textContent = '循环复用被选中的请求步骤：在请求步骤中启用可选采集并配置字段；authSource 只执行一次，source 每页执行，可读取 ctx.loop={page,cursor} 和 ctx.auth。'; return p })())
         }
-        const fieldsArea = orchestrationTextArea(JSON.stringify(step.fields || [], null, 2), value => {
-          try { step.fields = JSON.parse(value) } catch { /* Keep the last valid fields while typing. */ }
-        }, '字段规则 JSON')
-        fieldsArea.rows = 7; fieldsArea.spellcheck = false
-        grid.append(orchestrationLabel('字段规则（JSON）', fieldsArea, true))
+        if (step.driver === 'page') {
+          const fieldsArea = orchestrationTextArea(JSON.stringify(step.fields || [], null, 2), value => {
+            try { step.fields = JSON.parse(value) } catch { /* Keep the last valid fields while typing. */ }
+          }, '字段规则 JSON')
+          fieldsArea.rows = 7; fieldsArea.spellcheck = false
+          grid.append(orchestrationLabel('字段规则（JSON）', fieldsArea, true))
+        }
         grid.append(orchestrationLabel('最大页数', orchestrationInput('number', step.maxPages ?? 1, value => { step.maxPages = Number(value) || 1 }, { min: 1, max: 500, step: 1 })))
         grid.append(orchestrationLabel('最大条数', orchestrationInput('number', step.maxRecords ?? 1, value => { step.maxRecords = Number(value) || 1 }, { min: 1, max: 10000, step: 1 })))
         grid.append(orchestrationLabel('最小间隔（ms）', orchestrationInput('number', step.intervalMs ?? 0, value => { const min = Number(value) || 0; step.intervalMs = min; if (step.intervalMaxMs !== undefined && step.intervalMaxMs <= min) delete step.intervalMaxMs }, { min: 0, max: 60000, step: 1 })))
