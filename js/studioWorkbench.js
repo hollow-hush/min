@@ -51,6 +51,7 @@ module.exports = function setupStudioWorkbench () {
   const siteCrawlDepth = get('studio-site-crawl-depth')
   const siteCrawlPages = get('studio-site-crawl-pages')
   const siteCrawlInterval = get('studio-site-crawl-interval')
+  const siteCrawlIntervalMax = get('studio-site-crawl-interval-max')
   const siteCrawlDuration = get('studio-site-crawl-duration')
   const siteCrawlUrlsLabel = get('studio-site-crawl-urls-label')
   const siteCrawlUrls = get('studio-site-crawl-urls')
@@ -910,6 +911,9 @@ module.exports = function setupStudioWorkbench () {
     const seedKind = siteCrawlSeed.value
     const query = siteCrawlQuery.value.trim()
     const origins = siteCrawlOrigins.value.split(/\s+/).map(item => item.trim()).filter(Boolean)
+    const intervalMin = Number(siteCrawlInterval.value) || 0
+    const intervalMax = siteCrawlIntervalMax.value === '' ? intervalMin : Number(siteCrawlIntervalMax.value)
+    const intervalUpper = Number.isFinite(intervalMax) && intervalMax > intervalMin ? intervalMax : intervalMin
     const rules = {
       mode: 'documents', strategy: siteCrawlStrategy.value,
       seed: seedKind === 'urls' ? { kind: 'urls', urls: siteCrawlUrls.value.split(/\s+/).map(item => item.trim()).filter(Boolean) } : { kind: seedKind },
@@ -919,7 +923,8 @@ module.exports = function setupStudioWorkbench () {
       ...(query && Number(siteCrawlSaturation.value) && { saturationPages: Number(siteCrawlSaturation.value) }),
       ...(siteCrawlFilter.value !== 'none' && { contentFilter: siteCrawlFilter.value }),
       ...(origins.length && { allowedOrigins: origins }),
-      intervalMs: Number(siteCrawlInterval.value) || 0, maxDurationMs: Number(siteCrawlDuration.value) || 60000
+      intervalMs: intervalMin, ...(intervalUpper > intervalMin && { intervalMaxMs: intervalUpper }),
+      maxDurationMs: Number(siteCrawlDuration.value) || 60000
     }
     siteCrawlStart.disabled = true
     setSiteCrawlStatus('正在创建采集任务…')
@@ -1325,12 +1330,24 @@ module.exports = function setupStudioWorkbench () {
           depth.title = '最大深度：从种子页面开始的链接跳转层数；0=只采种子页，1=种子页+其链接。示例：1'
           const pages = orchestrationInput('number', rules.maxPages, value => { rules.maxPages = Number(value) || 1 }, { min: 1, max: 200, step: 1 })
           pages.title = '最多页面：本次最多访问并处理的页面数，1-200。示例：10'
-          const interval = orchestrationInput('number', rules.intervalMs, value => { rules.intervalMs = Number(value) || 0 }, { min: 0, max: 60000, step: 1 })
-          interval.title = '间隔（毫秒）：每页之间的等待时间。示例：200'
+          const interval = orchestrationInput('number', rules.intervalMs, value => {
+            const min = Number(value) || 0
+            rules.intervalMs = min
+            if (rules.intervalMaxMs !== undefined && rules.intervalMaxMs <= min) delete rules.intervalMaxMs
+          }, { min: 0, max: 60000, step: 1 })
+          interval.title = '最小间隔（毫秒）：每页之间等待时间的最小值。示例：200'
+          const intervalMax = orchestrationInput('number', rules.intervalMaxMs ?? rules.intervalMs ?? 100, value => {
+            const min = Number(rules.intervalMs) || 0
+            const max = Number(value)
+            if (Number.isFinite(max) && max > min) rules.intervalMaxMs = max
+            else delete rules.intervalMaxMs
+          }, { min: 0, max: 60000, step: 1 })
+          intervalMax.title = '最大间隔（毫秒）：大于最小间隔时每页在区间内随机等待。示例：800'
           const duration = orchestrationInput('number', rules.maxDurationMs, value => { rules.maxDurationMs = Number(value) || 1000 }, { min: 1000, max: 600000, step: 1000 })
           duration.title = '最长运行（毫秒）：超时保存检查点并暂停。示例：60000'
           grid.append(orchestrationLabel('最大深度（0-5）', depth), orchestrationLabel('最多页面（1-200）', pages),
-            orchestrationLabel('间隔（ms）', interval), orchestrationLabel('最长运行（ms）', duration))
+            orchestrationLabel('最小间隔（ms）', interval), orchestrationLabel('最大间隔（ms）', intervalMax),
+            orchestrationLabel('最长运行（ms）', duration))
           const note = document.createElement('p')
           note.className = 'studio-orchestration-capture-note'
           note.textContent = '仅采集当前站点同源页面的清洗后 Markdown 文档和分块，结果保存为文档任务；不占用子 Agent 额度，不传递为后续步骤 outputs。独立面板可查看/删除这些任务。'
