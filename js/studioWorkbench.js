@@ -757,11 +757,12 @@ module.exports = function setupStudioWorkbench () {
 
   function orchestrationFieldsEditor (fields, rerender) {
     const wrap = document.createElement('div'); wrap.className = 'wide'; wrap.style.display = 'grid'; wrap.style.gap = '8px'
-    const title = document.createElement('strong'); title.textContent = '字段规则'; wrap.append(title)
+    const hint = document.createElement('small'); hint.style.opacity = '.75'; hint.textContent = '字段名是最终数据集的列名；位置是页面 CSS 选择器或 JSON 路径（如 .name / $.name）。DOM 位置相对于采集容器内的每一行。'
+    wrap.append(hint)
     fields.forEach((field, index) => {
-      const row = document.createElement('div'); row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '6px'; row.style.alignItems = 'center'
-      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '字段名' }); name.style.width = '110px'
-      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: 'CSS 选择器或 $.路径' }); location.style.flex = '1'; location.style.minWidth = '150px'
+      const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = '1fr 1fr'; row.style.gap = '8px'; row.style.padding = '10px'; row.style.border = '1px solid rgba(0,0,0,.08)'; row.style.borderRadius = '8px'
+      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '例如 name' }); name.style.width = '100%'; name.style.boxSizing = 'border-box'
+      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: '例如 .name 或 $.name' }); location.style.width = '100%'; location.style.boxSizing = 'border-box'
       const type = document.createElement('select')
       for (const [value, label] of [['string', '文本'], ['number', '数字'], ['boolean', '布尔']]) type.append(new Option(label, value))
       type.value = field.type || 'string'; type.addEventListener('change', () => { field.type = type.value })
@@ -771,9 +772,13 @@ module.exports = function setupStudioWorkbench () {
       const requiredLabel = document.createElement('label'); requiredLabel.style.display = 'flex'; requiredLabel.style.gap = '4px'; requiredLabel.style.alignItems = 'center'
       const required = document.createElement('input'); required.type = 'checkbox'; required.checked = field.required !== false; required.addEventListener('change', () => { field.required = required.checked })
       requiredLabel.append(required, document.createTextNode('必填'))
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除'
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除字段'
       remove.addEventListener('click', () => { fields.splice(index, 1); rerender() })
-      row.append(name, location, type, transform, requiredLabel, remove); wrap.append(row)
+      const nameLabel = orchestrationLabel('字段名（输出列名）', name)
+      const locationLabel = orchestrationLabel('位置 / 选择器', location); locationLabel.style.gridColumn = '1 / -1'
+      const typeLabel = orchestrationLabel('类型', type)
+      const transformLabel = orchestrationLabel('转换', transform)
+      row.append(nameLabel, locationLabel, typeLabel, transformLabel, requiredLabel, remove); wrap.append(row)
     })
     const add = document.createElement('button'); add.type = 'button'; add.className = 'studio-button studio-button-secondary studio-button-small'; add.textContent = '添加字段'
     add.addEventListener('click', () => { fields.push({ name: 'field' + (fields.length + 1), location: '', type: 'string', required: true }); rerender() })
@@ -1150,6 +1155,8 @@ module.exports = function setupStudioWorkbench () {
         previewButton.type = 'button'; previewButton.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; previewButton.textContent = '测试预览'
         previewButton.addEventListener('click', async () => {
           if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+          const previewError = validateOrchestrationDraft()
+          if (previewError) { setOrchestrationStatus(previewError, 'error'); return }
           try {
             const requestStep = step.driver === 'api' ? orchestration.steps.find(item => item.kind === 'request' && item.id === step.requestStepId) : undefined
             if (step.driver === 'api' && !requestStep) throw new Error('INVALID_ORCHESTRATION')
@@ -1342,14 +1349,58 @@ module.exports = function setupStudioWorkbench () {
 
   function newOrchestration () {
     resetOrchestration()
+    orchestration.name = '新编排'
+    orchestrationName.value = '新编排'
     showOrchestrationEditor()
     orchestrationName.focus()
+    orchestrationName.select()
   }
 
+  function validateDraftFields (fields, prefix) {
+    if (!Array.isArray(fields) || !fields.length) return prefix + '至少需要一个字段规则。'
+    const names = new Set()
+    for (const field of fields) {
+      if (!field || typeof field.name !== 'string' || !field.name.trim()) return prefix + '字段名不能为空。'
+      if (!field.location || !field.location.trim()) return prefix + '字段“' + field.name + '”缺少位置/选择器。'
+      if (names.has(field.name)) return prefix + '字段名“' + field.name + '”重复。'
+      names.add(field.name)
+    }
+    return ''
+  }
+  function validateOrchestrationDraft () {
+    for (let index = 0; index < orchestration.steps.length; index++) {
+      const step = orchestration.steps[index]
+      const prefix = '第 ' + (index + 1) + ' 步：'
+      if (step.kind === 'loop') {
+        if (step.driver === 'page') {
+          if (!step.source || !step.source.selector || !step.source.selector.trim()) return prefix + '请填写记录容器选择器。'
+          const fieldError = validateDraftFields(step.fields, prefix); if (fieldError) return fieldError
+          if (step.pagination && !step.pagination.selector.trim()) return prefix + '请填写下一页选择器，或改为不分页。'
+        } else {
+          if (!step.requestStepId) return prefix + '请选择要复用的请求步骤。'
+          const requestStep = orchestration.steps.find(item => item.kind === 'request' && item.id === step.requestStepId)
+          if (!requestStep) return prefix + '引用的请求步骤不存在。'
+          if (!requestStep.collect) return prefix + '被引用的请求步骤未启用采集输出。'
+          const fieldError = validateDraftFields(requestStep.collect.fields, prefix + '请求步骤采集字段：'); if (fieldError) return fieldError
+        }
+        if (!Number.isSafeInteger(Number(step.maxPages)) || Number(step.maxPages) < 1 || Number(step.maxPages) > 500) return prefix + '最大页数需为 1–500。'
+        if (!Number.isSafeInteger(Number(step.maxRecords)) || Number(step.maxRecords) < 1 || Number(step.maxRecords) > 10000) return prefix + '最大条数需为 1–10000。'
+        if (step.intervalMaxMs !== undefined && Number(step.intervalMaxMs) < Number(step.intervalMs || 0)) return prefix + '最大间隔不能小于最小间隔。'
+        if (step.dedupe && step.dedupe.some(name => !Array.isArray(step.fields) || !step.fields.some(field => field.name === name))) {
+          if (step.driver === 'page') return prefix + '去重字段必须是当前字段规则中的字段名。'
+        }
+      } else if (step.kind === 'request' && step.collect) {
+        const fieldError = validateDraftFields(step.collect.fields, prefix + '采集字段：'); if (fieldError) return fieldError
+      }
+    }
+    return ''
+  }
   async function saveOrchestration () {
     if (!selection || orchestrationBusy) return
     const name = orchestrationName.value.trim()
     if (!name) { setOrchestrationStatus('请先填写编排名称。', 'error'); orchestrationName.focus(); return }
+    const draftError = validateOrchestrationDraft()
+    if (draftError) { setOrchestrationStatus(draftError, 'error'); return }
     orchestrationBusy = true
     orchestrationSave.disabled = true
     try {
