@@ -1380,7 +1380,9 @@ module.exports = function setupStudioWorkbench () {
       if (step.kind === 'loop') {
         if (step.driver === 'page') {
           if (!step.source || !step.source.selector || !step.source.selector.trim()) return prefix + '请填写记录容器选择器。'
+          if (step.source.selector.length > 2048) return prefix + '记录容器选择器过长（最多 2048 字符），请重新拾取更靠近数据区域的容器。'
           const fieldError = validateDraftFields(step.fields, prefix); if (fieldError) return fieldError
+          if (step.fields.some(field => field.location.length > 2048)) return prefix + '字段位置选择器过长（最多 2048 字符），请重新拾取。'
           if (step.pagination && !step.pagination.selector.trim()) return prefix + '请填写下一页选择器，或改为不分页。'
         } else {
           if (!step.requestStepId) return prefix + '请选择要复用的请求步骤。'
@@ -4220,7 +4222,7 @@ module.exports = function setupStudioWorkbench () {
     }
   })
 
-  ipc.on('studio-picker:selected', (_event, payload) => {
+  ipc.on('studio-picker:selected', async (_event, payload) => {
     const step = pickerTarget
     const pickerMode = loopPickerMode
     const pickerFieldIndex = loopPickerFieldIndex
@@ -4235,7 +4237,14 @@ module.exports = function setupStudioWorkbench () {
     if (pickerMode && step.kind === 'loop') {
       if (step.driver === 'page') {
         if (pickerMode === 'container') step.source = { ...(step.source || { kind: 'dom' }), selector: css }
-        if (pickerMode === 'field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) step.fields[pickerFieldIndex].location = css
+        if (pickerMode === 'field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) {
+          if (!step.source?.selector) { setOrchestrationStatus('请先拾取记录容器，再拾取字段位置。', 'error'); return }
+          try {
+            const relative = await invoke('relative-selector', { contextRef: selection.contextRef, containerSelector: step.source.selector, elementSelector: css })
+            if (!relative || !relative.ok || !relative.selector) { setOrchestrationStatus('无法把所选元素转换为容器内的相对位置，请检查记录容器是否正确。', 'error'); return }
+            step.fields[pickerFieldIndex].location = relative.selector
+          } catch (error) { setOrchestrationStatus(errors[error.message] || error.message, 'error'); return }
+        }
       }
       renderOrchestrationSteps()
       setOrchestrationStatus(pickerMode === 'container' ? '已拾取容器。' : '已拾取字段位置。', 'success')
