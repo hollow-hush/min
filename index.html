@@ -258,7 +258,24 @@
               </div>
               <div class="studio-button-row" aria-label="编排入口">
                 <button id="studio-orchestration-open" type="button" class="studio-button studio-button-secondary studio-button-small" disabled>编排</button>
+                <button id="studio-page-content-open" type="button" class="studio-button studio-button-secondary studio-button-small" disabled>页面内容</button>
               </div>
+              <dialog id="studio-page-content-dialog" style="width:min(760px,90vw);max-height:80vh;padding:16px;border-radius:12px;">
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+                  <strong style="flex:1;">页面内容</strong>
+                  <button id="studio-page-content-close" type="button" class="studio-button studio-button-secondary studio-button-small">关闭</button>
+                </div>
+                <p id="studio-page-content-meta" style="margin:0 0 8px;font-size:12px;opacity:.75;"></p>
+                <pre id="studio-page-content-body" style="white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;font-size:13px;line-height:1.6;"></pre>
+              </dialog>
+              <dialog id="studio-extraction-preview-dialog" style="width:min(900px,94vw);max-height:80vh;padding:16px;border-radius:12px;">
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+                  <strong style="flex:1;">数据提取测试预览</strong>
+                  <button id="studio-extraction-preview-close" type="button" class="studio-button studio-button-secondary studio-button-small">关闭</button>
+                </div>
+                <p id="studio-extraction-preview-meta" style="margin:0 0 8px;font-size:12px;opacity:.75;"></p>
+                <pre id="studio-extraction-preview-body" style="white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;font-size:12px;line-height:1.5;"></pre>
+              </dialog>
               <div class="studio-status-line">
                 <span class="studio-status-dot" aria-hidden="true"></span>
                 <span id="studio-agent-status" role="status" data-state="READY">就绪</span>
@@ -281,9 +298,7 @@
                 <h2 id="studio-orchestration-heading">编排</h2>
                 <p>选择一组编排继续编辑，或新建一组。</p>
               </div>
-              <div class="studio-orchestration-editor-actions">
-                <button id="studio-orchestration-site-crawl" class="studio-button studio-button-secondary" type="button" title="独立站点采集：手动创建并管理文档采集任务，立即在后台运行；不随编排保存。">站点采集</button>
-                <button id="studio-orchestration-new" class="studio-button studio-button-primary" type="button">新建编排</button>
+              <div class="studio-orchestration-editor-actions">                <button id="studio-orchestration-new" class="studio-button studio-button-primary" type="button">新建编排</button>
               </div>
             </header>
             <p id="studio-orchestration-list-status" class="studio-settings-status" role="status" hidden></p>
@@ -404,70 +419,6 @@
               </div>
             </div>
           </section>
-        </section>
-
-        <section id="studio-site-crawl" class="studio-orchestration" aria-labelledby="studio-site-crawl-heading" hidden>
-          <div class="studio-settings-top">
-            <button id="studio-site-crawl-back" class="studio-settings-back" type="button">
-              <i class="i carbon:chevron-left" aria-hidden="true"></i><span>返回编排</span>
-            </button>
-            <span class="studio-settings-kicker">站点 / 文档采集</span>
-          </div>
-          <header class="studio-orchestration-editor-head">
-            <div class="studio-orchestration-editor-title"><h2 id="studio-site-crawl-heading">站点采集（独立任务）</h2></div>
-            <div class="studio-orchestration-editor-actions">
-              <button id="studio-site-crawl-start" class="studio-button studio-button-primary" type="button" title="创建独立站点采集任务：立即在后台抓取同源页面并保存 Markdown 文档；不随编排保存。">开始采集</button>
-            </div>
-          </header>
-          <p id="studio-site-crawl-status" class="studio-settings-status" role="status" hidden></p>
-          <p class="studio-orchestration-capture-note">作用：手动创建独立文档采集任务，立即在后台抓取当前站点同源页面，清洗为 Markdown 保存到文档库；可暂停、恢复、取消、删除，并查看/搜索/复制导出文档。它不随编排保存，也不会自动传给后续步骤。编排里的“数据采集”步骤用于可复用流程，二者共用采集能力但入口和生命周期不同。</p>
-          <section id="studio-site-crawl-reader" class="studio-document-reader" hidden aria-labelledby="studio-site-crawl-reader-title">
-            <div class="studio-document-reader-head">
-              <button id="studio-site-crawl-reader-back" class="studio-text-button" type="button">← 返回文档列表</button>
-              <button id="studio-site-crawl-reader-copy" class="studio-button studio-button-secondary studio-button-small" type="button">复制正文</button>
-            </div>
-            <div class="studio-document-reader-title-wrap">
-              <strong id="studio-site-crawl-reader-title">文档</strong>
-              <span id="studio-site-crawl-reader-meta"></span>
-            </div>
-            <div id="studio-site-crawl-reader-body" class="studio-document-reader-body"></div>
-            <div class="studio-document-reader-foot">
-              <button id="studio-site-crawl-reader-more" class="studio-button studio-button-secondary studio-button-small" type="button" hidden>加载更多</button>
-            </div>
-          </section>
-          <div class="studio-orchestration-grid">
-            <label title="URL 种子：links=当前页及页面同源链接；urls=手动同源 URL；sitemap=读取当前站点 /sitemap.xml。示例：links">URL 种子<select id="studio-site-crawl-seed" title="URL 种子：links=当前页及页面同源链接；urls=手动同源 URL；sitemap=读取当前站点 /sitemap.xml。示例：links"><option value="links">当前页及同源链接</option><option value="urls">手动 URL</option><option value="sitemap">sitemap.xml</option><option value="commoncrawl">Common Crawl 索引</option></select></label>
-            <label title="采集顺序：BFS 广度优先、DFS 深度优先、best-first 按关键词命中排序。示例：bfs">采集策略<select id="studio-site-crawl-strategy" title="采集顺序：BFS 广度优先、DFS 深度优先、best-first 按关键词命中排序。示例：bfs"><option value="bfs">广度优先</option><option value="dfs">深度优先</option><option value="best-first">关键词优先</option><option value="adaptive">自适应（查询饱和停止）</option></select></label>
-            <label title="最大深度：从种子页面开始的链接跳转层数；0=只采种子页，1=种子页+种子页里的链接。示例：1">最大深度<input id="studio-site-crawl-depth" type="number" min="0" max="5" step="1" value="1" title="最大深度：从种子页面开始的链接跳转层数；0=只采种子页，1=种子页+种子页里的链接。示例：1" /></label>
-            <label title="最多页面：本次任务最多访问并处理的页面数，1-200。示例：10">最多页面<input id="studio-site-crawl-pages" type="number" min="1" max="200" step="1" value="10" title="最多页面：本次任务最多访问并处理的页面数，1-200。示例：10" /></label>
-            <label title="最小间隔（毫秒）：每页之间等待时间的最小值；与最大间隔相等时固定等待。示例：200">最小间隔（ms）<input id="studio-site-crawl-interval" type="number" min="0" max="60000" step="1" value="100" title="最小间隔（毫秒）：每页之间等待时间的最小值；与最大间隔相等时固定等待。示例：200" /></label>
-            <label title="最大间隔（毫秒）：大于最小间隔时，每页在 [最小,最大] 之间随机等待。示例：800">最大间隔（ms）<input id="studio-site-crawl-interval-max" type="number" min="0" max="60000" step="1" value="100" title="最大间隔（毫秒）：大于最小间隔时，每页在 [最小,最大] 之间随机等待。示例：800" /></label>
-            <label title="最长运行（毫秒）：任务总运行时间上限，超时后保存检查点并暂停，可恢复。示例：60000">最长运行（ms）<input id="studio-site-crawl-duration" type="number" min="1000" max="600000" step="1000" value="60000" title="最长运行（毫秒）：任务总运行时间上限，超时后保存检查点并暂停，可恢复。示例：60000" /></label>
-            <label class="wide" id="studio-site-crawl-urls-label" hidden title="手动 URL：每行一个完整的同源 URL。示例：https://example.com/docs/a">URL 列表（每行一个，必须同源）<textarea id="studio-site-crawl-urls" rows="3" title="手动 URL：每行一个完整的同源 URL。示例：https://example.com/docs/a" placeholder="每行一个同源 URL"></textarea></label>
-            <label title="包含模式：逗号分隔的 URL 匹配规则（正则或子串）；URL 必须命中至少一个才采集；留空表示全部。示例：/docs/,/guide/">包含模式<input id="studio-site-crawl-include" type="text" placeholder="逗号分隔，例如 /docs/,/guide/" title="包含模式：逗号分隔的 URL 匹配规则（正则或子串）；URL 必须命中至少一个才采集；留空表示全部。示例：/docs/,/guide/" /></label>
-            <label title="排除模式：逗号分隔的 URL 匹配规则；命中任意一个就跳过。示例：/login,logout,/tag/">排除模式<input id="studio-site-crawl-exclude" type="text" placeholder="逗号分隔，例如 /login,logout" title="排除模式：逗号分隔的 URL 匹配规则；命中任意一个就跳过。示例：/login,logout,/tag/" /></label>
-            <label title="关键词：仅用于 best-first 排序，不用于过滤；逗号分隔。示例：接口,签名,加密">关键词<input id="studio-site-crawl-keywords" type="text" placeholder="best-first 关键词，例如 接口,签名" title="关键词：仅用于 best-first 排序，不用于过滤；逗号分隔。示例：接口,签名,加密" /></label>
-            <label title="查询：adaptive 策略必需，用于 URL 优先排序、关键词内容过滤和饱和判断。示例：接口 签名">查询<input id="studio-site-crawl-query" type="text" placeholder="例如：接口 签名" title="查询：adaptive 策略必需，用于 URL 优先排序、关键词内容过滤和饱和判断。示例：接口 签名" /></label>
-            <label title="饱和页数：adaptive 连续 N 页没有命中查询时停止，默认 3。示例：2">饱和页数<input id="studio-site-crawl-saturation" type="number" min="1" max="20" step="1" value="3" title="饱和页数：adaptive 连续 N 页没有命中查询时停止，默认 3。示例：2" /></label>
-            <label title="内容过滤：none=保存完整清洗正文；keywords=只保存命中查询的相关分块。示例：keywords">内容过滤<select id="studio-site-crawl-filter" title="内容过滤：none=保存完整清洗正文；keywords=只保存命中查询的相关分块。示例：keywords"><option value="none">不过滤</option><option value="keywords">关键词分块过滤</option></select></label>
-            <label class="wide" title="跨域允许列表：每行一个完整 origin，默认只采集当前站点同源页面。示例：https://example.com">允许的跨域 origin<textarea id="studio-site-crawl-origins" rows="2" placeholder="每行一个 origin，例如 https://example.com" title="跨域允许列表：每行一个完整 origin，默认只采集当前站点同源页面。示例：https://example.com"></textarea></label>
-          </div>
-          <details class="studio-site-crawl-help">
-            <summary>参数说明与示例</summary>
-            <ul>
-              <li><strong>URL 种子</strong>：links=当前页和页面中的同源链接；urls=手写同源 URL（每行一个）；sitemap=读取站点 /sitemap.xml。示例：links。</li>
-              <li><strong>采集策略</strong>：BFS/DFS 决定遍历顺序；best-first 按 URL 中的关键词命中数优先，不改变过滤范围。</li>
-              <li><strong>最大深度</strong>：0 只采种子页；1 再采种子页里的同源链接；以此类推，最大 5。示例：1。</li>
-              <li><strong>最多页面 / 间隔 / 最长运行</strong>：控制规模、请求频率和总时长；超时或达到页数上限会保留检查点。</li>
-              <li><strong>包含模式</strong>：逗号分隔，URL 必须命中至少一个；留空表示全部。示例：/docs/,/guide/。</li>
-              <li><strong>排除模式</strong>：逗号分隔，命中任意一个就跳过。示例：/login,logout,/tag/。</li>
-              <li><strong>关键词</strong>：只用于 best-first 排序，不用于过滤。示例：接口,签名,加密。</li>
-            </ul>
-          </details>
-          <h3>采集任务</h3>
-          <div id="studio-site-crawl-jobs" class="studio-orchestration-list"></div>
-          <h3>文档</h3>
-          <div id="studio-site-crawl-documents" class="studio-orchestration-list"></div>
         </section>
 
         <section id="studio-settings" class="studio-settings" aria-labelledby="studio-settings-heading" hidden>
@@ -668,6 +619,20 @@
                   <button id="studio-crawl-preview" class="studio-button studio-button-secondary" disabled>预览样本</button>
                   <button id="studio-crawl-start" class="studio-button studio-button-accent" disabled>按已复核规则采集</button>
                 </div>
+                <span class="studio-settings-subhead">重试策略（全局默认，编排高级选项可覆盖）</span>
+                <label for="studio-retry-max">最大重试次数</label>
+                <input id="studio-retry-max" type="number" min="0" max="20" step="1" value="2" />
+                <label for="studio-retry-backoff-min">重试退避最小间隔（ms）</label>
+                <input id="studio-retry-backoff-min" type="number" min="0" max="60000" step="100" value="500" />
+                <label for="studio-retry-backoff-max">重试退避最大间隔（ms）</label>
+                <input id="studio-retry-backoff-max" type="number" min="0" max="60000" step="100" value="1500" />
+                <label class="studio-check"><input id="studio-retry-reauth" type="checkbox" checked /><span>401/鉴权过期时允许重新鉴权后重试</span></label>
+                <label for="studio-retry-page-failure">重试耗尽后的失败页处理</label>
+                <select id="studio-retry-page-failure"><option value="skip">跳过并继续（生成占位行）</option><option value="stop">停止采集</option></select>
+                <label for="studio-retry-skipped">失败页占位字段（JSON）</label>
+                <textarea id="studio-retry-skipped" rows="3" spellcheck="false" placeholder='{"status":"FAILED","error":"PAGE_FAILED","page":""}'></textarea>
+                <button id="studio-retry-save" class="studio-button studio-button-secondary" type="button">保存重试默认值</button>
+                <p id="studio-retry-status" class="studio-note" role="status"></p>
                 <span class="studio-settings-subhead">数据集</span>
                 <label for="studio-dataset-picker">绑定站点中的数据集</label><select id="studio-dataset-picker"></select>
                 <button id="studio-dataset-list" class="studio-button studio-button-secondary" disabled>刷新数据集</button>
