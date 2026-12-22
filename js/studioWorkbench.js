@@ -295,6 +295,7 @@ module.exports = function setupStudioWorkbench () {
   let pickerTarget = null
   let loopPickerMode = null
   let loopPickerFieldName = ''
+  let loopPickerFieldIndex = -1
   let captureStep = null
   let captureId = ''
   let captureActive = false
@@ -755,9 +756,9 @@ module.exports = function setupStudioWorkbench () {
     return area
   }
 
-  function orchestrationFieldsEditor (fields, rerender) {
+  function orchestrationFieldsEditor (fields, rerender, pickLocation) {
     const wrap = document.createElement('div'); wrap.className = 'wide'; wrap.style.display = 'grid'; wrap.style.gap = '8px'
-    const hint = document.createElement('small'); hint.style.opacity = '.75'; hint.textContent = '字段名是最终数据集的列名；位置是页面 CSS 选择器或 JSON 路径（如 .name / $.name）。DOM 位置相对于采集容器内的每一行。'
+    const hint = document.createElement('small'); hint.style.opacity = '.75'; hint.textContent = pickLocation ? '字段名是最终数据集的列名；点击“拾取位置”在页面上选择元素，位置是相对采集容器内每一行的 CSS 选择器。' : '字段名是最终数据集的列名；接口字段填写响应行内的 JSON 路径（如 $.name）。'
     wrap.append(hint)
     fields.forEach((field, index) => {
       const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = '1fr 1fr'; row.style.gap = '8px'; row.style.padding = '10px'; row.style.border = '1px solid rgba(0,0,0,.08)'; row.style.borderRadius = '8px'
@@ -775,10 +776,18 @@ module.exports = function setupStudioWorkbench () {
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除字段'
       remove.addEventListener('click', () => { fields.splice(index, 1); rerender() })
       const nameLabel = orchestrationLabel('字段名（输出列名）', name)
-      const locationLabel = orchestrationLabel('位置 / 选择器', location); locationLabel.style.gridColumn = '1 / -1'
+      const locationLabel = orchestrationLabel('位置 / 选择器', location)
+      let locationControl = locationLabel
+      if (pickLocation) {
+        const locWrap = document.createElement('div'); locWrap.style.gridColumn = '1 / -1'; locWrap.style.display = 'flex'; locWrap.style.gap = '6px'; locWrap.style.alignItems = 'flex-end'
+        locationLabel.style.flex = '1'; locationLabel.style.margin = '0'
+        const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'studio-button studio-button-secondary studio-button-small'; pick.textContent = '拾取位置'
+        pick.addEventListener('click', () => pickLocation(field, index, location))
+        locWrap.append(locationLabel, pick); locationControl = locWrap
+      } else { locationLabel.style.gridColumn = '1 / -1' }
       const typeLabel = orchestrationLabel('类型', type)
       const transformLabel = orchestrationLabel('转换', transform)
-      row.append(nameLabel, locationLabel, typeLabel, transformLabel, requiredLabel, remove); wrap.append(row)
+      row.append(nameLabel, locationControl, typeLabel, transformLabel, requiredLabel, remove); wrap.append(row)
     })
     const add = document.createElement('button'); add.type = 'button'; add.className = 'studio-button studio-button-secondary studio-button-small'; add.textContent = '添加字段'
     add.addEventListener('click', () => { fields.push({ name: 'field' + (fields.length + 1), location: '', type: 'string', required: true }); rerender() })
@@ -1104,16 +1113,8 @@ module.exports = function setupStudioWorkbench () {
             pickerTarget = step; loopPickerMode = 'container'
             invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
           })
-          const newFieldName = orchestrationInput('text', '', () => {}, { placeholder: '新字段名，例如 price' })
-          const pickField = document.createElement('button')
-          pickField.type = 'button'; pickField.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; pickField.textContent = '拾取字段'
-          pickField.addEventListener('click', async () => {
-            if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
-            pickerTarget = step; loopPickerMode = 'field'; loopPickerFieldName = String(newFieldName.value || '').trim() || ('field' + ((step.fields?.length || 0) + 1))
-            invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
-          })
           const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
-          pickRow.append(pickContainer, newFieldName, pickField)
+          pickRow.append(pickContainer)
           grid.append(pickRow)
           const paginationKind = document.createElement('select')
           for (const [value, label] of [['none', '不分页'], ['click', '点击下一页'], ['link', '链接分页']]) paginationKind.append(new Option(label, value))
@@ -1141,7 +1142,12 @@ module.exports = function setupStudioWorkbench () {
         }
         if (step.driver === 'page') {
           if (!Array.isArray(step.fields)) step.fields = []
-          grid.append(orchestrationLabel('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps), true))
+          const pickLocation = (field, index, input) => {
+            if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+            pickerTarget = step; loopPickerMode = 'field'; loopPickerFieldIndex = index
+            invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+          }
+          grid.append(orchestrationLabel('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation), true))
         }
         grid.append(orchestrationLabel('最大页数', orchestrationInput('number', step.maxPages ?? 1, value => { step.maxPages = Number(value) || 1 }, { min: 1, max: 500, step: 1 })))
         grid.append(orchestrationLabel('最大条数', orchestrationInput('number', step.maxRecords ?? 1, value => { step.maxRecords = Number(value) || 1 }, { min: 1, max: 10000, step: 1 })))
@@ -4216,12 +4222,23 @@ module.exports = function setupStudioWorkbench () {
 
   ipc.on('studio-picker:selected', (_event, payload) => {
     const step = pickerTarget
-    pickerTarget = null
+    const pickerMode = loopPickerMode
+    const pickerFieldIndex = loopPickerFieldIndex
+    pickerTarget = null; loopPickerMode = null; loopPickerFieldName = ''; loopPickerFieldIndex = -1
     if (!step || !selection || !orchestration.steps.includes(step) || !payload) return
     const css = typeof payload.css === 'string' ? payload.css.slice(0, 640) : ''
     const xpath = typeof payload.xpath === 'string' ? payload.xpath.slice(0, 640) : ''
     if (!css && !xpath) {
       setOrchestrationStatus('没有取得可用的定位信息。', 'error')
+      return
+    }
+    if (pickerMode && step.kind === 'loop') {
+      if (step.driver === 'page') {
+        if (pickerMode === 'container') step.source = { ...(step.source || { kind: 'dom' }), selector: css }
+        if (pickerMode === 'field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) step.fields[pickerFieldIndex].location = css
+      }
+      renderOrchestrationSteps()
+      setOrchestrationStatus(pickerMode === 'container' ? '已拾取容器。' : '已拾取字段位置。', 'success')
       return
     }
     const framePath = Array.isArray(payload.framePath) ? payload.framePath.filter(index => Number.isSafeInteger(index) && index >= 0 && index < 100) : []
@@ -4232,7 +4249,7 @@ module.exports = function setupStudioWorkbench () {
 
   ipc.on('studio-picker:cancelled', () => {
     if (!pickerTarget) return
-    pickerTarget = null
+    pickerTarget = null; loopPickerMode = null; loopPickerFieldName = ''; loopPickerFieldIndex = -1
     setOrchestrationStatus('已取消拾取。')
   })
 
