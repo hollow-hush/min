@@ -260,22 +260,6 @@
                 <button id="studio-orchestration-open" type="button" class="studio-button studio-button-secondary studio-button-small" disabled>编排</button>
                 <button id="studio-page-content-open" type="button" class="studio-button studio-button-secondary studio-button-small" disabled>页面内容</button>
               </div>
-              <dialog id="studio-page-content-dialog" style="width:min(760px,90vw);max-height:80vh;padding:16px;border-radius:12px;">
-                <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-                  <strong style="flex:1;">页面内容</strong>
-                  <button id="studio-page-content-close" type="button" class="studio-button studio-button-secondary studio-button-small">关闭</button>
-                </div>
-                <p id="studio-page-content-meta" style="margin:0 0 8px;font-size:12px;opacity:.75;"></p>
-                <div id="studio-page-content-body" style="max-height:65vh;overflow:auto;font-size:14px;line-height:1.7;padding:4px 2px;"></div>
-              </dialog>
-              <dialog id="studio-extraction-preview-dialog" style="width:min(900px,94vw);max-height:80vh;padding:16px;border-radius:12px;">
-                <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-                  <strong style="flex:1;">数据提取测试预览</strong>
-                  <button id="studio-extraction-preview-close" type="button" class="studio-button studio-button-secondary studio-button-small">关闭</button>
-                </div>
-                <p id="studio-extraction-preview-meta" style="margin:0 0 8px;font-size:12px;opacity:.75;"></p>
-                <pre id="studio-extraction-preview-body" style="white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;font-size:12px;line-height:1.5;"></pre>
-              </dialog>
               <div class="studio-status-line">
                 <span class="studio-status-dot" aria-hidden="true"></span>
                 <span id="studio-agent-status" role="status" data-state="READY">就绪</span>
@@ -285,6 +269,19 @@
           </section>
         </div>
 
+        <section id="studio-page-content" class="studio-orchestration" hidden aria-labelledby="studio-page-content-heading">
+          <div class="studio-settings-top">
+            <button id="studio-page-content-back" class="studio-settings-back" type="button">
+              <i class="i carbon:chevron-left" aria-hidden="true"></i><span>返回 Agent</span>
+            </button>
+            <span class="studio-settings-kicker">当前页面</span>
+          </div>
+          <header class="studio-settings-header">
+            <h2 id="studio-page-content-heading">页面内容</h2>
+            <p id="studio-page-content-meta" class="studio-note"></p>
+          </header>
+          <div id="studio-page-content-body" class="studio-markdown" style="max-width:860px;margin:0 auto 32px;font-size:14px;line-height:1.75;"></div>
+        </section>
         <section id="studio-orchestration" class="studio-orchestration" aria-labelledby="studio-orchestration-heading" hidden>
           <div class="studio-settings-top">
             <button id="studio-orchestration-back" class="studio-settings-back" type="button">
@@ -319,6 +316,14 @@
               </div>
             </header>
             <p id="studio-orchestration-status" class="studio-settings-status" role="status" hidden></p>
+            <section id="studio-extraction-preview-panel" class="studio-tool" hidden style="margin:12px 0;padding:12px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                <strong style="flex:1;">测试预览</strong>
+                <button id="studio-extraction-preview-close" type="button" class="studio-button studio-button-secondary studio-button-small">关闭</button>
+              </div>
+              <p id="studio-extraction-preview-meta" class="studio-note" style="margin:0 0 8px;"></p>
+              <div id="studio-extraction-preview-body" style="max-height:320px;overflow:auto;border:1px solid rgba(0,0,0,.1);border-radius:8px;"></div>
+            </section>
             <ol id="studio-orchestration-steps" class="studio-orchestration-steps"></ol>
             <button id="studio-orchestration-add" class="studio-orchestration-add-button" type="button">+ 添加步骤</button>
             <button id="studio-orchestration-delete" class="studio-orchestration-delete" type="button">删除这组编排</button>

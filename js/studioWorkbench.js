@@ -43,11 +43,11 @@ module.exports = function setupStudioWorkbench () {
   const orchestrationList = get('studio-orchestration-list')
   const orchestrationNew = get('studio-orchestration-new')
   const pageContentOpen = get('studio-page-content-open')
-  const pageContentDialog = get('studio-page-content-dialog')
-  const pageContentClose = get('studio-page-content-close')
+  const pageContentPanel = get('studio-page-content')
+  const pageContentBack = get('studio-page-content-back')
   const pageContentMeta = get('studio-page-content-meta')
   const pageContentBody = get('studio-page-content-body')
-  const extractionPreviewDialog = get('studio-extraction-preview-dialog')
+  const extractionPreviewPanel = get('studio-extraction-preview-panel')
   const extractionPreviewClose = get('studio-extraction-preview-close')
   const extractionPreviewMeta = get('studio-extraction-preview-meta')
   const extractionPreviewBody = get('studio-extraction-preview-body')
@@ -572,13 +572,35 @@ module.exports = function setupStudioWorkbench () {
 
   function showExtractionPreview (result) {
     extractionPreviewMeta.textContent = '共 ' + (result.rowCount ?? 0) + ' 行' + (result.issues?.length ? ' · ' + result.issues.length + ' 个问题' : '')
-    extractionPreviewBody.textContent = JSON.stringify(result.rows || [], null, 2)
-    if (!extractionPreviewDialog.open) extractionPreviewDialog.showModal()
+    extractionPreviewBody.replaceChildren()
+    const rows = Array.isArray(result.rows) ? result.rows : []
+    const fields = Array.isArray(result.fields) ? result.fields.map(field => typeof field === 'string' ? field : field.name) : Object.keys(rows[0] || {})
+    const table = document.createElement('table')
+    table.style.width = '100%'; table.style.borderCollapse = 'collapse'; table.style.fontSize = '12px'
+    const head = document.createElement('thead'); const headRow = document.createElement('tr')
+    for (const field of fields) { const th = document.createElement('th'); th.textContent = field; th.style.textAlign = 'left'; th.style.padding = '6px 8px'; th.style.borderBottom = '1px solid rgba(0,0,0,.12)'; headRow.append(th) }
+    head.append(headRow); table.append(head); const body = document.createElement('tbody')
+    for (const row of rows) {
+      const tr = document.createElement('tr')
+      for (const field of fields) { const td = document.createElement('td'); const value = row?.[field]; td.textContent = value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value); td.style.padding = '6px 8px'; td.style.borderBottom = '1px solid rgba(0,0,0,.06)'; td.style.verticalAlign = 'top'; tr.append(td) }
+      body.append(tr)
+    }
+    table.append(body); extractionPreviewBody.append(table)
+    extractionPreviewPanel.hidden = false
+    extractionPreviewPanel.scrollIntoView({ block: 'nearest' })
+  }
+  function closePageContent () {
+    pageContentPanel.hidden = true
+    main.hidden = false
+    settingsButton.hidden = false
+    pageContentOpen.focus()
   }
   async function openPageContent () {
     if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
-    pageContentMeta.textContent = '读取中…'; pageContentBody.textContent = ''
-    if (!pageContentDialog.open) pageContentDialog.showModal()
+    pageContentMeta.textContent = '读取中…'; pageContentBody.replaceChildren()
+    pageContentPanel.hidden = false
+    main.hidden = true
+    settingsButton.hidden = true
     try {
       const result = await invoke('read-page-content', { contextRef: selection.contextRef })
       pageContentMeta.textContent = (result.title || '页面') + ' · ' + (result.content?.markdown?.length || 0) + ' 字符' + (result.content?.truncated ? ' · 已截断' : '')
@@ -697,7 +719,7 @@ module.exports = function setupStudioWorkbench () {
           dedupe: previous?.dedupe || [], ...(previous?.retry && { retry: previous.retry }) })
       }
       return Object.assign(base, { driver: 'page', source: previous?.source || { kind: 'dom', selector: '' },
-        fields, pagination: previous?.pagination || { kind: 'click', selector: '' },
+        fields, ...(previous?.pagination && { pagination: previous.pagination }),
         maxPages: previous?.maxPages ?? 1, maxRecords: previous?.maxRecords ?? 1,
         intervalMs: previous?.intervalMs ?? 100, ...(previous?.intervalMaxMs !== undefined && { intervalMaxMs: previous.intervalMaxMs }),
         dedupe: previous?.dedupe || [], ...(previous?.retry && { retry: previous.retry }) })
@@ -733,6 +755,64 @@ module.exports = function setupStudioWorkbench () {
     return area
   }
 
+  function orchestrationFieldsEditor (fields, rerender) {
+    const wrap = document.createElement('div'); wrap.className = 'wide'; wrap.style.display = 'grid'; wrap.style.gap = '8px'
+    const title = document.createElement('strong'); title.textContent = '字段规则'; wrap.append(title)
+    fields.forEach((field, index) => {
+      const row = document.createElement('div'); row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '6px'; row.style.alignItems = 'center'
+      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '字段名' }); name.style.width = '110px'
+      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: 'CSS 选择器或 $.路径' }); location.style.flex = '1'; location.style.minWidth = '150px'
+      const type = document.createElement('select')
+      for (const [value, label] of [['string', '文本'], ['number', '数字'], ['boolean', '布尔']]) type.append(new Option(label, value))
+      type.value = field.type || 'string'; type.addEventListener('change', () => { field.type = type.value })
+      const transform = document.createElement('select')
+      for (const [value, label] of [['', '无转换'], ['trim', '去空格'], ['lowercase', '小写'], ['uppercase', '大写'], ['iso-date', 'ISO 日期'], ['decimal', '十进制数']]) transform.append(new Option(label, value))
+      transform.value = field.transform || ''; transform.addEventListener('change', () => { if (transform.value) field.transform = transform.value; else delete field.transform })
+      const requiredLabel = document.createElement('label'); requiredLabel.style.display = 'flex'; requiredLabel.style.gap = '4px'; requiredLabel.style.alignItems = 'center'
+      const required = document.createElement('input'); required.type = 'checkbox'; required.checked = field.required !== false; required.addEventListener('change', () => { field.required = required.checked })
+      requiredLabel.append(required, document.createTextNode('必填'))
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除'
+      remove.addEventListener('click', () => { fields.splice(index, 1); rerender() })
+      row.append(name, location, type, transform, requiredLabel, remove); wrap.append(row)
+    })
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'studio-button studio-button-secondary studio-button-small'; add.textContent = '添加字段'
+    add.addEventListener('click', () => { fields.push({ name: 'field' + (fields.length + 1), location: '', type: 'string', required: true }); rerender() })
+    wrap.append(add); return wrap
+  }
+  function orchestrationRetryEditor (step, rerender) {
+    const wrap = document.createElement('div'); wrap.style.display = 'grid'; wrap.style.gap = '8px'; wrap.style.padding = '8px 0'
+    const ensure = () => { if (!step.retry) step.retry = {}; return step.retry }
+    const grid = document.createElement('div'); grid.style.display = 'grid'; grid.style.gridTemplateColumns = '1fr 1fr'; grid.style.gap = '8px'
+    grid.append(orchestrationLabel('最大重试次数（留空用全局）', orchestrationInput('number', step.retry?.maxRetries ?? '', value => { if (value === '') delete ensure().maxRetries; else ensure().maxRetries = Number(value) }, { min: 0, max: 20, step: 1, placeholder: '2' })))
+    grid.append(orchestrationLabel('失败页处理', (() => { const s = document.createElement('select'); s.append(new Option('跳过并生成占位行', 'skip'), new Option('停止采集', 'stop')); s.value = step.retry?.onPageFailure || 'skip'; s.addEventListener('change', () => { ensure().onPageFailure = s.value }); return s })()))
+    grid.append(orchestrationLabel('退避最小间隔（ms，留空用全局）', orchestrationInput('number', step.retry?.backoff?.minMs ?? '', value => { const r = ensure(); r.backoff = r.backoff || { minMs: 500, maxMs: 1500 }; if (value === '') delete r.backoff.minMs; else r.backoff.minMs = Number(value); if (r.backoff.minMs === undefined) delete r.backoff }, { min: 0, max: 60000, step: 100, placeholder: '500' })))
+    grid.append(orchestrationLabel('退避最大间隔（ms，留空用全局）', orchestrationInput('number', step.retry?.backoff?.maxMs ?? '', value => { const r = ensure(); r.backoff = r.backoff || { minMs: 500, maxMs: 1500 }; if (value === '') delete r.backoff.maxMs; else r.backoff.maxMs = Number(value); if (r.backoff.maxMs === undefined) delete r.backoff }, { min: 0, max: 60000, step: 100, placeholder: '1500' })))
+    wrap.append(grid)
+    const checks = document.createElement('div'); checks.style.display = 'flex'; checks.style.flexWrap = 'wrap'; checks.style.gap = '10px'
+    for (const [value, label] of [['NETWORK', '网络错误'], ['TIMEOUT', '超时'], ['HTTP_429', 'HTTP 429'], ['HTTP_5XX', 'HTTP 5xx']]) {
+      const labelEl = document.createElement('label'); labelEl.style.display = 'flex'; labelEl.style.gap = '4px'; labelEl.style.alignItems = 'center'
+      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = step.retry?.retryOn ? step.retry.retryOn.includes(value) : true
+      box.addEventListener('change', () => { const current = new Set(step.retry?.retryOn || ['NETWORK', 'TIMEOUT', 'HTTP_429', 'HTTP_5XX']); if (box.checked) current.add(value); else current.delete(value); ensure().retryOn = [...current] })
+      labelEl.append(box, document.createTextNode(label)); checks.append(labelEl)
+    }
+    const reauthLabel = document.createElement('label'); reauthLabel.style.display = 'flex'; reauthLabel.style.gap = '4px'; reauthLabel.style.alignItems = 'center'
+    const reauthBox = document.createElement('input'); reauthBox.type = 'checkbox'; reauthBox.checked = step.retry?.reauthOn401 !== false
+    reauthBox.addEventListener('change', () => { ensure().reauthOn401 = reauthBox.checked }); reauthLabel.append(reauthBox, document.createTextNode('401/鉴权过期时重新鉴权')); checks.append(reauthLabel)
+    wrap.append(checks)
+    const skipped = step.retry?.skippedPageFields || {}
+    const skippedTitle = document.createElement('strong'); skippedTitle.textContent = '失败页占位字段'; wrap.append(skippedTitle)
+    Object.entries(skipped).forEach(([key, value]) => {
+      const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '6px'; row.style.alignItems = 'center'
+      const keyInput = orchestrationInput('text', key, newKey => { const r = ensure(); const entries = Object.entries(r.skippedPageFields || {}); const next = {}; for (const [k, v] of entries) next[k === key ? newKey : k] = v; r.skippedPageFields = next }, { placeholder: '字段名' })
+      const valueInput = orchestrationInput('text', value, newValue => { ensure().skippedPageFields = { ...(step.retry?.skippedPageFields || {}), [key]: newValue } }, { placeholder: '占位值；“page”留空会填当前页码' }); valueInput.style.flex = '1'
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除'
+      remove.addEventListener('click', () => { const r = ensure(); const next = { ...(r.skippedPageFields || {}) }; delete next[key]; r.skippedPageFields = next; rerender() })
+      row.append(keyInput, valueInput, remove); wrap.append(row)
+    })
+    const addSkipped = document.createElement('button'); addSkipped.type = 'button'; addSkipped.className = 'studio-button studio-button-secondary studio-button-small'; addSkipped.textContent = '添加占位字段'
+    addSkipped.addEventListener('click', () => { const r = ensure(); r.skippedPageFields = { ...(r.skippedPageFields || {}), ['field' + (Object.keys(r.skippedPageFields || {}).length + 1)]: '' }; rerender() })
+    wrap.append(addSkipped); return wrap
+  }
   function orchestrationActions (step, index) {
     const actions = document.createElement('div')
     actions.className = 'studio-orchestration-step-actions'
@@ -897,11 +977,8 @@ module.exports = function setupStudioWorkbench () {
         collectToggle.append(collectCheck, document.createTextNode(' 启用采集输出（在循环节点中每页写入数据集）'))
         grid.append(collectToggle)
         if (step.collect) {
-          const collectFields = orchestrationTextArea(JSON.stringify(step.collect.fields || [], null, 2), value => {
-            try { step.collect.fields = JSON.parse(value) } catch { /* Keep the last valid fields while typing. */ }
-          }, '从响应行提取的字段规则 JSON')
-          collectFields.rows = 6; collectFields.spellcheck = false
-          grid.append(orchestrationLabel('采集字段（JSON）', collectFields, true))
+          if (!Array.isArray(step.collect.fields)) step.collect.fields = []
+          grid.append(orchestrationLabel('采集字段', orchestrationFieldsEditor(step.collect.fields, renderOrchestrationSteps), true))
           grid.append(orchestrationLabel('响应行路径', orchestrationInput('text', step.collect.responseSelector || '$.items', value => { step.collect.responseSelector = value }, { placeholder: '$.items' })))
           grid.append(orchestrationLabel('采集去重字段（逗号分隔）', orchestrationInput('text', (step.collect.dedupe || []).join(', '), value => { step.collect.dedupe = value.split(',').map(item => item.trim()).filter(Boolean) }, { placeholder: '例如 orderNo' })))
           const collectNote = document.createElement('p'); collectNote.className = 'studio-orchestration-capture-note'
@@ -1058,11 +1135,8 @@ module.exports = function setupStudioWorkbench () {
           grid.append((() => { const p = document.createElement('p'); p.className = 'studio-orchestration-capture-note'; p.textContent = '循环复用被选中的请求步骤：在请求步骤中启用可选采集并配置字段；authSource 只执行一次，source 每页执行，可读取 ctx.loop={page,cursor} 和 ctx.auth。'; return p })())
         }
         if (step.driver === 'page') {
-          const fieldsArea = orchestrationTextArea(JSON.stringify(step.fields || [], null, 2), value => {
-            try { step.fields = JSON.parse(value) } catch { /* Keep the last valid fields while typing. */ }
-          }, '字段规则 JSON')
-          fieldsArea.rows = 7; fieldsArea.spellcheck = false
-          grid.append(orchestrationLabel('字段规则（JSON）', fieldsArea, true))
+          if (!Array.isArray(step.fields)) step.fields = []
+          grid.append(orchestrationLabel('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps), true))
         }
         grid.append(orchestrationLabel('最大页数', orchestrationInput('number', step.maxPages ?? 1, value => { step.maxPages = Number(value) || 1 }, { min: 1, max: 500, step: 1 })))
         grid.append(orchestrationLabel('最大条数', orchestrationInput('number', step.maxRecords ?? 1, value => { step.maxRecords = Number(value) || 1 }, { min: 1, max: 10000, step: 1 })))
@@ -1071,12 +1145,7 @@ module.exports = function setupStudioWorkbench () {
         grid.append(orchestrationLabel('去重字段（逗号分隔）', orchestrationInput('text', (step.dedupe || []).join(', '), value => { step.dedupe = value.split(',').map(item => item.trim()).filter(Boolean) }, { placeholder: '例如 orderNo' })))
         const advanced = document.createElement('details'); advanced.className = 'wide'
         const summary = document.createElement('summary'); summary.textContent = '高级选项（重试、401 重新鉴权、失败页占位字段）'
-        const retryArea = orchestrationTextArea(step.retry ? JSON.stringify(step.retry, null, 2) : '', value => {
-          if (!value.trim()) { delete step.retry; return }
-          try { step.retry = JSON.parse(value) } catch { /* Keep the last valid retry object while typing. */ }
-        }, '例如 {"maxRetries":2,"backoff":{"minMs":500,"maxMs":1500},"reauthOn401":true,"onPageFailure":"skip","skippedPageFields":{"status":"FAILED","error":"PAGE_FAILED","page":""}}')
-        retryArea.rows = 5; retryArea.spellcheck = false
-        advanced.append(summary, retryArea); grid.append(advanced)
+        advanced.append(summary, orchestrationRetryEditor(step, renderOrchestrationSteps)); grid.append(advanced)
         const previewButton = document.createElement('button')
         previewButton.type = 'button'; previewButton.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; previewButton.textContent = '测试预览'
         previewButton.addEventListener('click', async () => {
@@ -4126,8 +4195,8 @@ module.exports = function setupStudioWorkbench () {
   })
 
   pageContentOpen.addEventListener('click', () => { openPageContent().catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error')) })
-  pageContentClose.addEventListener('click', () => pageContentDialog.close())
-  extractionPreviewClose.addEventListener('click', () => extractionPreviewDialog.close())
+  pageContentBack.addEventListener('click', () => closePageContent())
+  extractionPreviewClose.addEventListener('click', () => { extractionPreviewPanel.hidden = true })
   retrySave.addEventListener('click', () => { saveCollectionRetrySettings().catch(() => {}) })
   loadCollectionRetrySettings().catch(() => {})
   ensureSelection().catch(() => {})
