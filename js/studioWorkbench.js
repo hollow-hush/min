@@ -1202,19 +1202,17 @@ module.exports = function setupStudioWorkbench () {
             })
             const rootRow = document.createElement('div'); rootRow.className = 'studio-hierarchy-root-row'
             rootRow.append(rootLabel, pickRoot); hierarchy.append(rootRow)
-            step.source.groups.forEach((group, groupIndex) => {
-              group.repeat = group.repeat !== false
-              const sel = orchestrationInput('text', group.selector || '', value => { group.selector = value.trim(); syncSelector() }, { placeholder: '例如 div.order-row' })
-              const selLabel = orchestrationLabel('层级 ' + (groupIndex + 1) + ' 选择器', sel)
-              const repeatLabel = document.createElement('label'); repeatLabel.className = 'studio-hierarchy-repeat'
-              const repeat = document.createElement('input'); repeat.type = 'checkbox'; repeat.checked = group.repeat
-              repeat.addEventListener('change', () => { group.repeat = repeat.checked })
-              repeatLabel.append(repeat, document.createTextNode('重复组'))
-              const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-danger-text studio-button-small'; remove.textContent = '删除层级'
-              remove.addEventListener('click', () => { step.source.groups.splice(groupIndex, 1); syncSelector(); renderOrchestrationSteps() })
-              const groupRow = document.createElement('div'); groupRow.className = 'studio-hierarchy-group-row'
-              groupRow.append(selLabel, repeatLabel, remove); hierarchy.append(groupRow)
-            })
+            if (step.source.groups.length) {
+              const groupList = document.createElement('div'); groupList.className = 'studio-hierarchy-list'
+              step.source.groups.forEach((group, groupIndex) => {
+                const item = document.createElement('div'); item.className = 'studio-hierarchy-item'
+                const index = document.createElement('span'); index.className = 'studio-hierarchy-index'; index.textContent = '层级 ' + (groupIndex + 1)
+                const selector = document.createElement('code'); selector.className = 'studio-hierarchy-selector'; selector.textContent = group.selector || ''
+                const tag = document.createElement('span'); tag.className = 'studio-hierarchy-tag'; tag.textContent = group.repeat === false ? '单层' : '重复组'
+                item.append(index, selector, tag); groupList.append(item)
+              })
+              hierarchy.append(groupList)
+            }
             const groupActions = document.createElement('div'); groupActions.className = 'studio-hierarchy-actions'
             const parseButton = document.createElement('button')
             parseButton.type = 'button'; parseButton.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; parseButton.textContent = '解析代表路径'
@@ -1223,11 +1221,9 @@ module.exports = function setupStudioWorkbench () {
               pickerTarget = step; loopPickerMode = 'parse'
               invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
             })
-            const addGroup = document.createElement('button'); addGroup.type = 'button'; addGroup.className = 'studio-button studio-button-secondary studio-button-small'; addGroup.textContent = '添加层级'
-            addGroup.addEventListener('click', () => { step.source.groups.push({ selector: '', repeat: true }); renderOrchestrationSteps() })
-            groupActions.append(parseButton, addGroup); hierarchy.append(groupActions)
+            groupActions.append(parseButton); hierarchy.append(groupActions)
             const groupNote = document.createElement('p'); groupNote.className = 'studio-hierarchy-note'
-            groupNote.textContent = '操作说明：先拾取区域（可选），再解析代表路径并在页面点选一条具体字段元素（例如 d.text）；系统会按 root → … → d.text 解析层级并生成相对字段位置。也可手动添加/调整层级并勾选重复组。最后一页只有一条记录属正常情况。'
+            groupNote.textContent = '操作说明：先拾取区域（可选），再点击“解析代表路径”并在页面点选一条具体字段元素（例如 d.text）。系统会自动解析 root → … → d.text 的层级并生成字段位置，不需要手动选择或编辑层级。最后一页只有一条记录属正常情况。'
             hierarchy.append(groupNote)
             grid.append(hierarchy)
           }

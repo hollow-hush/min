@@ -5255,3 +5255,45 @@ details.studio-config-section:not([open]) > summary::after {
     margin: 0;
   }
 }
+
+
+/* read-only parsed hierarchy */
+.studio-hierarchy-list {
+  display: grid;
+  gap: 6px;
+}
+.studio-hierarchy-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--studio-line);
+  border-radius: 8px;
+  background: var(--studio-bg);
+  min-width: 0;
+}
+.studio-hierarchy-index {
+  flex: none;
+  color: var(--studio-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.studio-hierarchy-selector {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--studio-ink);
+  font-family: var(--studio-mono);
+  font-size: 11px;
+}
+.studio-hierarchy-tag {
+  flex: none;
+  padding: 2px 8px;
+  color: var(--studio-muted);
+  font-size: 11px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 999px;
+}
