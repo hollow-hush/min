@@ -334,11 +334,14 @@
 
   var picker = null
 
+  var pickerBlockedEvents = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick', 'contextmenu']
+
   function pickerStop () {
     if (!picker) return
     document.removeEventListener('mousemove', pickerMove, true)
     document.removeEventListener('click', pickerClick, true)
     document.removeEventListener('keydown', pickerKey, true)
+    for (var blockedEvent of pickerBlockedEvents) document.removeEventListener(blockedEvent, pickerBlock, true)
     window.removeEventListener('scroll', pickerRefresh, true)
     window.removeEventListener('resize', pickerRefresh, true)
     if (picker.overlay && picker.overlay.parentNode) picker.overlay.parentNode.removeChild(picker.overlay)
@@ -371,6 +374,13 @@
     pickerRefresh()
     event.preventDefault()
     event.stopPropagation()
+  }
+
+  function pickerBlock (event) {
+    if (!picker) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
   }
 
   function pickerClick (event) {
@@ -428,6 +438,7 @@
     document.addEventListener('mousemove', pickerMove, true)
     document.addEventListener('click', pickerClick, true)
     document.addEventListener('keydown', pickerKey, true)
+    for (var blockedEvent of pickerBlockedEvents) document.addEventListener(blockedEvent, pickerBlock, true)
     window.addEventListener('scroll', pickerRefresh, true)
     window.addEventListener('resize', pickerRefresh, true)
   }
