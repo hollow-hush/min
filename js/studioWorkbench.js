@@ -296,6 +296,7 @@ module.exports = function setupStudioWorkbench () {
   let loopPickerMode = null
   let loopPickerFieldName = ''
   let loopPickerFieldIndex = -1
+  let collapsedUi = new Set()
   let captureStep = null
   let captureId = ''
   let captureActive = false
@@ -653,8 +654,24 @@ module.exports = function setupStudioWorkbench () {
     orchestrationRetry.hidden = true
   }
 
+  function uiStateStorageKey () { return 'studio-orchestration-ui:' + (orchestration.id || 'new') }
+  function loadUiState () {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(uiStateStorageKey()) || '[]')
+      collapsedUi = new Set(Array.isArray(parsed) ? parsed.filter(item => typeof item === 'string') : [])
+    } catch { collapsedUi = new Set() }
+  }
+  function saveUiState () {
+    try { localStorage.setItem(uiStateStorageKey(), JSON.stringify([...collapsedUi])) } catch { /* Preferences are optional. */ }
+  }
+  function isUiCollapsed (key) { return collapsedUi.has(key) }
+  function setUiCollapsed (key, collapsed) {
+    if (collapsed) collapsedUi.add(key); else collapsedUi.delete(key)
+    saveUiState()
+  }
   function resetOrchestration () {
     clearOrchestrationFailure()
+    collapsedUi = new Set()
     orchestration = { id: '', name: '', version: 0, steps: [] }
     orchestrationName.value = ''
     renderOrchestrationSteps()
@@ -756,42 +773,58 @@ module.exports = function setupStudioWorkbench () {
     return area
   }
 
-  function orchestrationFieldSection (title, editor) {
+  function orchestrationFieldSection (title, editor, collapseKey) {
+    if (collapseKey) {
+      const section = document.createElement('details'); section.className = 'wide studio-config-section studio-field-section'
+      section.open = !isUiCollapsed(collapseKey)
+      section.addEventListener('toggle', () => setUiCollapsed(collapseKey, !section.open))
+      const summary = document.createElement('summary'); summary.className = 'studio-config-section-head'
+      const heading = document.createElement('span'); heading.className = 'studio-config-section-title'; heading.textContent = title
+      summary.append(heading); section.append(summary, editor); return section
+    }
     const section = document.createElement('div'); section.className = 'wide studio-config-section studio-field-section'
     const heading = document.createElement('div'); heading.className = 'studio-config-section-title'; heading.textContent = title
     section.append(heading, editor); return section
   }
   function orchestrationFieldsEditor (fields, rerender, pickLocation, hintText) {
     const wrap = document.createElement('div'); wrap.className = 'wide studio-field-list'
-    const hint = document.createElement('small'); hint.className = 'studio-field-hint'; hint.textContent = hintText || (pickLocation ? '字段名是最终数据集的列名；点击“拾取位置”在页面上选择元素，位置是相对最深记录容器内每一行的 CSS 选择器。' : '字段名是最终数据集的列名；接口字段填写响应行内的 JSON 路径（如 $.name）。')
+    const hint = document.createElement('small'); hint.className = 'studio-field-hint'; hint.textContent = hintText || (pickLocation ? '字段名是输出列名；位置是相对最深记录容器内每一行的 CSS 选择器，可点“拾取”在页面上选择元素。' : '字段名是输出列名；接口字段位置填写响应行内的 JSON 路径（如 $.name）。')
     wrap.append(hint)
+    const tableHead = document.createElement('div'); tableHead.className = 'studio-field-table-head'
+    for (const label of ['字段名', '位置 / 选择器', '类型', '转换', '必填', '操作']) {
+      const cell = document.createElement('span'); cell.textContent = label; tableHead.append(cell)
+    }
+    wrap.append(tableHead)
     fields.forEach((field, index) => {
-      const row = document.createElement('div'); row.className = 'studio-field-card'
-      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '例如 name' })
-      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: pickLocation ? '例如 a.text 或 .name' : hintText ? '表头文本，例如 订单号' : '例如 $.name' })
+      const row = document.createElement('div'); row.className = 'studio-field-row'
+      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '字段名' })
+      name.setAttribute('aria-label', '字段名')
+      const nameCell = document.createElement('div'); nameCell.className = 'studio-field-cell studio-field-name'; nameCell.append(name)
+      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: pickLocation ? '位置选择器' : hintText ? '表头文本' : '$.字段' })
+      location.setAttribute('aria-label', '位置 / 选择器')
+      const locationCell = document.createElement('div'); locationCell.className = 'studio-field-cell studio-field-location'; locationCell.append(location)
+      if (pickLocation) {
+        const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'studio-button studio-button-secondary studio-button-small studio-field-pick'; pick.textContent = '拾取'; pick.title = '在页面上拾取位置'
+        pick.addEventListener('click', () => pickLocation(field, index, location))
+        locationCell.append(pick)
+      }
       const type = document.createElement('select')
       for (const [value, label] of [['string', '文本'], ['number', '数字'], ['boolean', '布尔']]) type.append(new Option(label, value))
-      type.value = field.type || 'string'; type.addEventListener('change', () => { field.type = type.value })
+      type.value = field.type || 'string'; type.setAttribute('aria-label', '类型'); type.addEventListener('change', () => { field.type = type.value })
+      const typeCell = document.createElement('div'); typeCell.className = 'studio-field-cell studio-field-type'; typeCell.append(type)
       const transform = document.createElement('select')
       for (const [value, label] of [['', '无转换'], ['trim', '去空格'], ['lowercase', '小写'], ['uppercase', '大写'], ['iso-date', 'ISO 日期'], ['decimal', '十进制数']]) transform.append(new Option(label, value))
-      transform.value = field.transform || ''; transform.addEventListener('change', () => { if (transform.value) field.transform = transform.value; else delete field.transform })
-      const requiredLabel = document.createElement('label'); requiredLabel.className = 'studio-field-required'
-      const required = document.createElement('input'); required.type = 'checkbox'; required.checked = field.required !== false; required.addEventListener('change', () => { field.required = required.checked })
-      requiredLabel.append(required, document.createTextNode('必填'))
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-danger-text studio-button-small studio-field-remove'; remove.textContent = '删除字段'
+      transform.value = field.transform || ''; transform.setAttribute('aria-label', '转换'); transform.addEventListener('change', () => { if (transform.value) field.transform = transform.value; else delete field.transform })
+      const transformCell = document.createElement('div'); transformCell.className = 'studio-field-cell studio-field-transform'; transformCell.append(transform)
+      const requiredLabel = document.createElement('label'); requiredLabel.className = 'studio-field-cell studio-field-required'
+      const required = document.createElement('input'); required.type = 'checkbox'; required.checked = field.required !== false; required.setAttribute('aria-label', '必填'); required.addEventListener('change', () => { field.required = required.checked })
+      const requiredText = document.createElement('span'); requiredText.className = 'studio-sr-only'; requiredText.textContent = '必填'
+      requiredLabel.append(required, requiredText)
+      const removeCell = document.createElement('div'); removeCell.className = 'studio-field-cell studio-field-remove'
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-danger-text studio-button-small'; remove.textContent = '删除'; remove.title = '删除字段'
       remove.addEventListener('click', () => { fields.splice(index, 1); rerender() })
-      const nameLabel = orchestrationLabel('字段名（输出列名）', name); nameLabel.className += ' studio-field-name'
-      const locationLabel = orchestrationLabel('位置 / 选择器', location); locationLabel.className += ' studio-field-location-label'
-      let locationControl = locationLabel
-      if (pickLocation) {
-        const locWrap = document.createElement('div'); locWrap.className = 'studio-field-location'
-        const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'studio-button studio-button-secondary studio-button-small studio-field-pick'; pick.textContent = '拾取位置'
-        pick.addEventListener('click', () => pickLocation(field, index, location))
-        locWrap.append(locationLabel, pick); locationControl = locWrap
-      }
-      const typeLabel = orchestrationLabel('类型', type); typeLabel.className += ' studio-field-type'
-      const transformLabel = orchestrationLabel('转换', transform); transformLabel.className += ' studio-field-transform'
-      row.append(nameLabel, locationControl, typeLabel, transformLabel, requiredLabel, remove); wrap.append(row)
+      removeCell.append(remove)
+      row.append(nameCell, locationCell, typeCell, transformCell, requiredLabel, removeCell); wrap.append(row)
     })
     const add = document.createElement('button'); add.type = 'button'; add.className = 'studio-button studio-button-secondary studio-field-add'; add.textContent = '+ 添加字段'
     add.addEventListener('click', () => { fields.push({ name: 'field' + (fields.length + 1), location: '', type: 'string', required: true }); rerender() })
@@ -899,7 +932,26 @@ module.exports = function setupStudioWorkbench () {
         orchestration.steps[index] = defaultOrchestrationStep(type.value, step)
         renderOrchestrationSteps()
       })
-      head.append(number, type, orchestrationActions(step, index))
+      const stepCollapsed = isUiCollapsed('step:' + step.id)
+      const collapseButton = document.createElement('button')
+      collapseButton.type = 'button'
+      collapseButton.className = 'studio-orchestration-collapse'
+      collapseButton.textContent = stepCollapsed ? '展开' : '收起'
+      collapseButton.title = stepCollapsed ? '展开这个操作' : '收起这个操作'
+      collapseButton.setAttribute('aria-expanded', String(!stepCollapsed))
+      collapseButton.addEventListener('click', () => { setUiCollapsed('step:' + step.id, !isUiCollapsed('step:' + step.id)); renderOrchestrationSteps() })
+      head.append(number, type, collapseButton, orchestrationActions(step, index))
+      if (stepCollapsed) {
+        item.classList.add('is-collapsed')
+        const summary = document.createElement('div'); summary.className = 'studio-step-summary'; summary.title = '点击展开'
+        const summaryName = document.createElement('strong'); summaryName.textContent = step.name || '未命名操作'
+        const summaryDesc = document.createElement('span'); summaryDesc.textContent = (step.description || '').trim() || '无描述'
+        summary.append(summaryName, summaryDesc)
+        summary.addEventListener('click', () => { setUiCollapsed('step:' + step.id, false); renderOrchestrationSteps() })
+        item.append(head, summary)
+        orchestrationSteps.append(item)
+        return
+      }
 
       const name = orchestrationInput('text', step.name, value => { step.name = value })
       name.className = 'studio-orchestration-name'
@@ -996,7 +1048,7 @@ module.exports = function setupStudioWorkbench () {
         grid.append(collectToggle)
         if (step.collect) {
           if (!Array.isArray(step.collect.fields)) step.collect.fields = []
-          grid.append(orchestrationFieldSection('采集字段', orchestrationFieldsEditor(step.collect.fields, renderOrchestrationSteps)))
+          grid.append(orchestrationFieldSection('采集字段', orchestrationFieldsEditor(step.collect.fields, renderOrchestrationSteps), 'module:' + step.id + ':collect-fields'))
           grid.append(orchestrationLabel('响应行路径', orchestrationInput('text', step.collect.responseSelector || '$.items', value => { step.collect.responseSelector = value }, { placeholder: '$.items' })))
           grid.append(orchestrationLabel('采集去重字段（逗号分隔）', orchestrationInput('text', (step.collect.dedupe || []).join(', '), value => { step.collect.dedupe = value.split(',').map(item => item.trim()).filter(Boolean) }, { placeholder: '例如 orderNo' })))
           const collectNote = document.createElement('p'); collectNote.className = 'studio-orchestration-capture-note'
@@ -1131,10 +1183,13 @@ module.exports = function setupStudioWorkbench () {
             const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
             pickRow.append(pickTable); grid.append(pickRow)
           } else {
-            const hierarchy = document.createElement('section'); hierarchy.className = 'wide studio-config-section studio-hierarchy-section'
-            const hierarchyHead = document.createElement('div'); hierarchyHead.className = 'studio-config-section-head'
-            const hierarchyTitle = document.createElement('h3'); hierarchyTitle.textContent = '层级规则'
-            const hierarchyDesc = document.createElement('p'); hierarchyDesc.textContent = '从外到内配置：采集区域 → 重复组 → … → 字段所属记录。'
+            const hierarchyKey = 'module:' + step.id + ':hierarchy'
+            const hierarchy = document.createElement('details'); hierarchy.className = 'wide studio-config-section studio-hierarchy-section'
+            hierarchy.open = !isUiCollapsed(hierarchyKey)
+            hierarchy.addEventListener('toggle', () => setUiCollapsed(hierarchyKey, !hierarchy.open))
+            const hierarchyHead = document.createElement('summary'); hierarchyHead.className = 'studio-config-section-head'
+            const hierarchyTitle = document.createElement('span'); hierarchyTitle.className = 'studio-config-section-title'; hierarchyTitle.textContent = '层级规则'
+            const hierarchyDesc = document.createElement('span'); hierarchyDesc.className = 'studio-config-section-desc'; hierarchyDesc.textContent = '从外到内配置：采集区域 → 重复组 → … → 字段所属记录。'
             hierarchyHead.append(hierarchyTitle, hierarchyDesc); hierarchy.append(hierarchyHead)
             const root = orchestrationInput('text', step.source.rootSelector || '', value => { if (value.trim()) step.source.rootSelector = value.trim(); else delete step.source.rootSelector }, { placeholder: '留空表示当前页面；例如 #orders' })
             const rootLabel = orchestrationLabel('采集区域（root，可选）', root)
@@ -1204,7 +1259,7 @@ module.exports = function setupStudioWorkbench () {
           if (!Array.isArray(step.fields)) step.fields = []
           if (step.source?.kind === 'table') {
             const tableHint = '表格字段：位置填写表头文本（必须与页面表头一致）；表格模式暂不支持多层级路径。'
-            grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, undefined, tableHint)))
+            grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, undefined, tableHint), 'module:' + step.id + ':fields'))
           } else {
             const pickLocation = (field, index) => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
@@ -1214,7 +1269,7 @@ module.exports = function setupStudioWorkbench () {
               pickerTarget = step; loopPickerMode = 'field'; loopPickerFieldIndex = index
               invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
             }
-            grid.append(orchestrationFieldSection('字段规则（相对最深记录容器）', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation)))
+            grid.append(orchestrationFieldSection('字段规则（相对最深记录容器）', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation), 'module:' + step.id + ':fields'))
           }
         }
         grid.append(orchestrationLabel('最大页数', orchestrationInput('number', step.maxPages ?? 1, value => { step.maxPages = Number(value) || 1 }, { min: 1, max: 500, step: 1 })))
@@ -1407,6 +1462,7 @@ module.exports = function setupStudioWorkbench () {
       const data = await invoke('get-orchestration', { contextRef: selection.contextRef, id })
       clearOrchestrationFailure()
       orchestration = { id: data.id, name: data.name, version: data.version, steps: data.steps }
+      loadUiState()
       if (data.lastFailure?.stepId) {
         lastOrchestrationFailure = { id: data.id, stepId: data.lastFailure.stepId, stepKind: data.lastFailure.stepKind,
           stepIndex: data.lastFailure.stepIndex, inputValues: {} }
@@ -1500,6 +1556,7 @@ module.exports = function setupStudioWorkbench () {
       orchestration.id = saved.id
       orchestration.name = saved.name
       orchestration.version = saved.version
+      saveUiState()
       setOrchestrationStatus('已保存，共 ' + saved.steps.length + ' 步。', 'success')
       refreshOrchestrationList().catch(() => {})
     } catch (error) {
