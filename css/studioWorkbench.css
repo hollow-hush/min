@@ -5297,3 +5297,14 @@ details.studio-config-section:not([open]) > summary::after {
   border: 1px solid var(--studio-line);
   border-radius: 999px;
 }
+
+.studio-field-table-head.is-simple,
+.studio-field-row.is-simple {
+  grid-template-columns: minmax(90px, 0.9fr) minmax(160px, 2fr) 54px;
+}
+
+@container orchestration (max-width: 460px) {
+  .studio-field-row.is-simple {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
