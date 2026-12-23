@@ -175,6 +175,8 @@ module.exports = function setupStudioWorkbench () {
     ELEMENT_NOT_INTERACTABLE: '目标控件被遮挡或已经移动。',
     MISSING_WORKFLOW_INPUT: '请填写脚本所需的输入。',
     WORKFLOW_PARAMETER_UNAVAILABLE: '接口响应缺少后续步骤需要的参数。',
+    ROOT_NOT_FOUND: '采集区域 root 没有匹配到元素，请清除 root 或重新选择包含结果的区域。',
+    FIELDS_OUTSIDE_ROOT: '采集区域 root 内没有匹配到任何字段元素，root 可能选成了分页按钮或无关区域；请清除 root 或重新拾取结果容器。',
     INVALID_SOURCE_SELECTOR: '提取范围需要有效的 CSS 选择器。',
     INVALID_FIELD_SELECTOR: '提取字段需要有效的 CSS 选择器。',
     INVALID_TABLE: '未定位到受支持的表格。',
@@ -1186,8 +1188,8 @@ module.exports = function setupStudioWorkbench () {
             const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
             pickRow.append(pickTable); grid.append(pickRow)
           } else {
-            const root = orchestrationInput('text', step.source.rootSelector || '', value => { if (value.trim()) step.source.rootSelector = value.trim(); else delete step.source.rootSelector }, { placeholder: '留空表示当前页面；例如 #orders' })
-            const rootLabel = orchestrationLabel('采集区域（root，可选）', root)
+            const root = orchestrationInput('text', step.source.rootSelector || '', value => { if (value.trim()) step.source.rootSelector = value.trim(); else delete step.source.rootSelector }, { placeholder: '留空表示整页；填写包含结果元素的容器，例如 #b_results' })
+            const rootLabel = orchestrationLabel('采集区域（root，可选，包含结果的容器）', root)
             const pickRoot = document.createElement('button')
             pickRoot.type = 'button'; pickRoot.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; pickRoot.textContent = '拾取区域'
             pickRoot.addEventListener('click', async () => {
@@ -1195,10 +1197,13 @@ module.exports = function setupStudioWorkbench () {
               pickerTarget = step; loopPickerMode = 'root'
               invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
             })
+            const clearRoot = document.createElement('button')
+            clearRoot.type = 'button'; clearRoot.className = 'studio-button studio-button-secondary studio-button-small'; clearRoot.textContent = '清除区域'; clearRoot.disabled = !step.source.rootSelector
+            clearRoot.addEventListener('click', () => { delete step.source.rootSelector; renderOrchestrationSteps(); setOrchestrationStatus('已清除采集区域，将按整页提取。', 'success') })
             const rootRow = document.createElement('div'); rootRow.className = 'studio-hierarchy-root-row'
-            rootRow.append(rootLabel, pickRoot); grid.append(rootRow)
+            rootRow.append(rootLabel, pickRoot, clearRoot); grid.append(rootRow)
             const note = document.createElement('p'); note.className = 'studio-orchestration-capture-note'
-            note.textContent = '每个字段单独拾取并作为一列提取；所有值按文本保存；某行未取到或字段出错时该单元格显示“未采集”。'
+            note.textContent = 'root 应拾取包含字段的结果容器（例如 #b_results），不要选成“下一页”按钮；留空表示整页提取。每个字段单独拾取并作为一列提取，所有值按文本保存；缺失或出错显示“未采集”。'
             grid.append(note)
           }
           const paginationKind = document.createElement('select')
@@ -1487,6 +1492,7 @@ module.exports = function setupStudioWorkbench () {
             if (source.selector.length > 2048) return prefix + '表格选择器过长（最多 2048 字符）。'
           } else {
             if (source.rootSelector && source.rootSelector.length > 2048) return prefix + '采集区域 root 选择器过长（最多 2048 字符）。'
+            if (source.rootSelector && step.pagination?.selector && source.rootSelector.trim() === step.pagination.selector.trim()) return prefix + '采集区域（root）不能与下一页选择器相同；请清除 root 或重新拾取包含结果的容器。'
           }
           const fieldError = validateDraftFields(step.fields, prefix); if (fieldError) return fieldError
           if (step.fields.some(field => field.location.length > 2048)) return prefix + '字段位置选择器过长（最多 2048 字符），请重新拾取。'
