@@ -5308,3 +5308,29 @@ details.studio-config-section:not([open]) > summary::after {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+.studio-pagination-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.studio-pagination-row > label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.studio-pagination-row > .studio-pagination-pick {
+  flex: none;
+}
+@container orchestration (max-width: 420px) {
+  .studio-pagination-row {
+    flex-wrap: wrap;
+  }
+  .studio-pagination-row > label {
+    flex-basis: 100%;
+  }
+  .studio-pagination-row > .studio-pagination-pick {
+    width: 100%;
+  }
+}

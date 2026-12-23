@@ -1211,8 +1211,17 @@ module.exports = function setupStudioWorkbench () {
           })
           grid.append(orchestrationLabel('分页方式', paginationKind))
           if (step.pagination) {
-            const pageSelector = orchestrationInput('text', step.pagination.selector || '', value => { step.pagination.selector = value }, { placeholder: 'a.next 或 button.next' })
-            grid.append(orchestrationLabel('下一页选择器', pageSelector))
+            const pageSelector = orchestrationInput('text', step.pagination.selector || '', value => { step.pagination.selector = value.trim() }, { placeholder: 'a.next 或 button.next' })
+            const pageLabel = orchestrationLabel('下一页选择器', pageSelector)
+            const pickPage = document.createElement('button')
+            pickPage.type = 'button'; pickPage.className = 'studio-button studio-button-secondary studio-button-small studio-pagination-pick'; pickPage.textContent = '拾取下一页'; pickPage.title = '在页面上拾取下一页控件'
+            pickPage.addEventListener('click', async () => {
+              if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+              pickerTarget = step; loopPickerMode = 'pagination'
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+            })
+            const pageRow = document.createElement('div'); pageRow.className = 'studio-pagination-row wide'
+            pageRow.append(pageLabel, pickPage); grid.append(pageRow)
           }
         } else {
           const requestSteps = orchestration.steps.filter(item => item.kind === 'request' && item.id !== step.id)
@@ -4346,6 +4355,13 @@ module.exports = function setupStudioWorkbench () {
           step.source = { kind: 'table', selector: rawCss }
           renderOrchestrationSteps()
           setOrchestrationStatus('已拾取表格。', 'success')
+          return
+        }
+        if (pickerMode === 'pagination') {
+          if (!step.pagination) step.pagination = { kind: 'click', selector: '' }
+          step.pagination.selector = rawCss.slice(0, 2048).trim()
+          renderOrchestrationSteps()
+          setOrchestrationStatus('已拾取下一页选择器。', 'success')
           return
         }
         if (pickerMode === 'field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) {
