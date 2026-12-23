@@ -711,7 +711,7 @@ module.exports = function setupStudioWorkbench () {
     if (kind === 'swipe') return Object.assign(base, { direction: 'down', distance: 300, durationMs: 300 })
     if (kind === 'loop') {
       const driver = previous?.driver === 'api' ? 'api' : 'page'
-      const fields = Array.isArray(previous?.fields) && previous.fields.length ? previous.fields : [{ name: 'name', location: '.name', type: 'string', required: true }]
+      const fields = Array.isArray(previous?.fields) && previous.fields.length ? previous.fields : [{ name: 'field1', location: '', type: 'string', required: true }]
       if (driver === 'api') {
         const requestStep = orchestration.steps.find(item => item.kind === 'request' && item.id !== previous?.id)
         return Object.assign(base, { driver: 'api', requestStepId: previous?.requestStepId || requestStep?.id || '', fields,
@@ -719,7 +719,7 @@ module.exports = function setupStudioWorkbench () {
           intervalMs: previous?.intervalMs ?? 100, ...(previous?.intervalMaxMs !== undefined && { intervalMaxMs: previous.intervalMaxMs }),
           dedupe: previous?.dedupe || [], ...(previous?.retry && { retry: previous.retry }) })
       }
-      return Object.assign(base, { driver: 'page', source: previous?.source || { kind: 'dom', selector: '' },
+      return Object.assign(base, { driver: 'page', source: previous?.source || { kind: 'dom', selector: '', groups: [] },
         fields, ...(previous?.pagination && { pagination: previous.pagination }),
         maxPages: previous?.maxPages ?? 1, maxRecords: previous?.maxRecords ?? 1,
         intervalMs: previous?.intervalMs ?? 100, ...(previous?.intervalMaxMs !== undefined && { intervalMaxMs: previous.intervalMaxMs }),
@@ -756,14 +756,19 @@ module.exports = function setupStudioWorkbench () {
     return area
   }
 
-  function orchestrationFieldsEditor (fields, rerender, pickLocation) {
+  function orchestrationFieldSection (title, editor) {
+    const section = document.createElement('div'); section.className = 'wide'
+    const heading = document.createElement('div'); heading.style.fontWeight = '600'; heading.textContent = title
+    section.append(heading, editor); return section
+  }
+  function orchestrationFieldsEditor (fields, rerender, pickLocation, hintText) {
     const wrap = document.createElement('div'); wrap.className = 'wide'; wrap.style.display = 'grid'; wrap.style.gap = '8px'
-    const hint = document.createElement('small'); hint.style.opacity = '.75'; hint.textContent = pickLocation ? '字段名是最终数据集的列名；点击“拾取位置”在页面上选择元素，位置是相对采集容器内每一行的 CSS 选择器。' : '字段名是最终数据集的列名；接口字段填写响应行内的 JSON 路径（如 $.name）。'
+    const hint = document.createElement('small'); hint.style.opacity = '.75'; hint.textContent = hintText || (pickLocation ? '字段名是最终数据集的列名；点击“拾取位置”在页面上选择元素，位置是相对最深记录容器内每一行的 CSS 选择器。' : '字段名是最终数据集的列名；接口字段填写响应行内的 JSON 路径（如 $.name）。')
     wrap.append(hint)
     fields.forEach((field, index) => {
       const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = '1fr 1fr'; row.style.gap = '8px'; row.style.padding = '10px'; row.style.border = '1px solid rgba(0,0,0,.08)'; row.style.borderRadius = '8px'
       const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '例如 name' }); name.style.width = '100%'; name.style.boxSizing = 'border-box'
-      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: '例如 .name 或 $.name' }); location.style.width = '100%'; location.style.boxSizing = 'border-box'
+      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: pickLocation ? '例如 a.text 或 .name' : hintText ? '表头文本，例如 订单号' : '例如 $.name' }); location.style.width = '100%'; location.style.boxSizing = 'border-box'
       const type = document.createElement('select')
       for (const [value, label] of [['string', '文本'], ['number', '数字'], ['boolean', '布尔']]) type.append(new Option(label, value))
       type.value = field.type || 'string'; type.addEventListener('change', () => { field.type = type.value })
@@ -992,7 +997,7 @@ module.exports = function setupStudioWorkbench () {
         grid.append(collectToggle)
         if (step.collect) {
           if (!Array.isArray(step.collect.fields)) step.collect.fields = []
-          grid.append(orchestrationLabel('采集字段', orchestrationFieldsEditor(step.collect.fields, renderOrchestrationSteps), true))
+          grid.append(orchestrationFieldSection('采集字段', orchestrationFieldsEditor(step.collect.fields, renderOrchestrationSteps)))
           grid.append(orchestrationLabel('响应行路径', orchestrationInput('text', step.collect.responseSelector || '$.items', value => { step.collect.responseSelector = value }, { placeholder: '$.items' })))
           grid.append(orchestrationLabel('采集去重字段（逗号分隔）', orchestrationInput('text', (step.collect.dedupe || []).join(', '), value => { step.collect.dedupe = value.split(',').map(item => item.trim()).filter(Boolean) }, { placeholder: '例如 orderNo' })))
           const collectNote = document.createElement('p'); collectNote.className = 'studio-orchestration-capture-note'
@@ -1099,23 +1104,77 @@ module.exports = function setupStudioWorkbench () {
         })
         grid.append(orchestrationLabel('循环驱动', driver))
         if (step.driver === 'page') {
+          if (!step.source || typeof step.source !== 'object') step.source = { kind: 'dom', selector: '', groups: [] }
+          if (step.source.kind !== 'table') step.source.kind = 'dom'
+          if (step.source.kind === 'dom' && !Array.isArray(step.source.groups) && step.source.selector) {
+            step.source.groups = [{ selector: step.source.selector, repeat: true }]
+          }
+          if (!Array.isArray(step.source.groups)) step.source.groups = []
+          const syncSelector = () => { step.source.selector = step.source.groups.length ? step.source.groups[step.source.groups.length - 1].selector || '' : '' }
           const kind = document.createElement('select')
-          for (const [value, label] of [['dom', 'DOM 容器'], ['table', '表格']]) kind.append(new Option(label, value))
-          kind.value = step.source?.kind || 'dom'
-          kind.addEventListener('change', () => { step.source = { ...(step.source || {}), kind: kind.value } })
-          grid.append(orchestrationLabel('容器类型', kind))
-          const selector = orchestrationInput('text', step.source?.selector || '', value => { step.source = { ...(step.source || { kind: 'dom' }), selector: value } }, { placeholder: '#items .item' })
-          grid.append(orchestrationLabel('记录容器选择器', selector, true))
-          const pickContainer = document.createElement('button')
-          pickContainer.type = 'button'; pickContainer.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; pickContainer.textContent = '拾取容器'
-          pickContainer.addEventListener('click', async () => {
-            if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
-            pickerTarget = step; loopPickerMode = 'container'
-            invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+          for (const [value, label] of [['dom', 'DOM 层级'], ['table', '表格']]) kind.append(new Option(label, value))
+          kind.value = step.source.kind || 'dom'
+          kind.addEventListener('change', () => {
+            step.source = kind.value === 'table' ? { kind: 'table', selector: '', groups: [] } : { kind: 'dom', selector: '', groups: [] }
+            renderOrchestrationSteps()
           })
-          const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
-          pickRow.append(pickContainer)
-          grid.append(pickRow)
+          grid.append(orchestrationLabel('容器类型', kind))
+          if (step.source.kind === 'table') {
+            const selector = orchestrationInput('text', step.source.selector || '', value => { step.source.selector = value.trim() }, { placeholder: '例如 table#orders' })
+            grid.append(orchestrationLabel('表格选择器', selector, true))
+            const pickTable = document.createElement('button')
+            pickTable.type = 'button'; pickTable.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; pickTable.textContent = '拾取表格'
+            pickTable.addEventListener('click', async () => {
+              if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+              pickerTarget = step; loopPickerMode = 'table'
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+            })
+            const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
+            pickRow.append(pickTable); grid.append(pickRow)
+          } else {
+            const root = orchestrationInput('text', step.source.rootSelector || '', value => { if (value.trim()) step.source.rootSelector = value.trim(); else delete step.source.rootSelector }, { placeholder: '留空表示当前页面；例如 #orders' })
+            const rootLabel = orchestrationLabel('采集区域（root，可选）', root)
+            rootLabel.style.flex = '1'; rootLabel.style.margin = '0'
+            const pickRoot = document.createElement('button')
+            pickRoot.type = 'button'; pickRoot.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; pickRoot.textContent = '拾取区域'
+            pickRoot.addEventListener('click', async () => {
+              if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+              pickerTarget = step; loopPickerMode = 'root'
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+            })
+            const rootRow = document.createElement('div'); rootRow.className = 'wide'; rootRow.style.display = 'flex'; rootRow.style.gap = '8px'; rootRow.style.alignItems = 'flex-end'
+            rootRow.append(rootLabel, pickRoot); grid.append(rootRow)
+            const groupTitle = document.createElement('div'); groupTitle.className = 'wide'; groupTitle.style.fontWeight = '600'; groupTitle.textContent = '层级规则（从外到内：采集区域 → 重复组 → … → 字段所属记录）'
+            grid.append(groupTitle)
+            step.source.groups.forEach((group, groupIndex) => {
+              group.repeat = group.repeat !== false
+              const sel = orchestrationInput('text', group.selector || '', value => { group.selector = value.trim(); syncSelector() }, { placeholder: '例如 div.order-row' })
+              const selLabel = orchestrationLabel('层级 ' + (groupIndex + 1) + ' 选择器', sel); selLabel.style.flex = '1'; selLabel.style.minWidth = '160px'; selLabel.style.margin = '0'
+              const repeatLabel = document.createElement('label'); repeatLabel.style.display = 'flex'; repeatLabel.style.gap = '4px'; repeatLabel.style.alignItems = 'center'
+              const repeat = document.createElement('input'); repeat.type = 'checkbox'; repeat.checked = group.repeat
+              repeat.addEventListener('change', () => { group.repeat = repeat.checked })
+              repeatLabel.append(repeat, document.createTextNode('重复组'))
+              const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除层级'
+              remove.addEventListener('click', () => { step.source.groups.splice(groupIndex, 1); syncSelector(); renderOrchestrationSteps() })
+              const groupRow = document.createElement('div'); groupRow.className = 'wide'; groupRow.style.display = 'flex'; groupRow.style.flexWrap = 'wrap'; groupRow.style.gap = '8px'; groupRow.style.alignItems = 'flex-end'
+              groupRow.append(selLabel, repeatLabel, remove); grid.append(groupRow)
+            })
+            const groupActions = document.createElement('div'); groupActions.className = 'wide'; groupActions.style.display = 'flex'; groupActions.style.flexWrap = 'wrap'; groupActions.style.gap = '8px'; groupActions.style.alignItems = 'center'
+            const parseButton = document.createElement('button')
+            parseButton.type = 'button'; parseButton.className = 'studio-orchestration-pick studio-button studio-button-primary studio-button-small'; parseButton.textContent = '解析代表路径'
+            parseButton.addEventListener('click', async () => {
+              if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+              pickerTarget = step; loopPickerMode = 'parse'
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+            })
+            const addGroup = document.createElement('button'); addGroup.type = 'button'; addGroup.className = 'studio-button studio-button-secondary studio-button-small'; addGroup.textContent = '添加层级'
+            addGroup.addEventListener('click', () => { step.source.groups.push({ selector: '', repeat: true }); renderOrchestrationSteps() })
+            groupActions.append(parseButton, addGroup)
+            grid.append(groupActions)
+            const groupNote = document.createElement('p'); groupNote.className = 'studio-orchestration-capture-note'
+            groupNote.textContent = '操作：先点“拾取区域”（可选），再点“解析代表路径”并在页面选择一条具体字段元素，例如 d.text；系统会按 root → … → d.text 解析层级、生成相对字段位置。也可手动添加/调整层级并勾选重复组。最后一页只有一条记录属正常情况。'
+            grid.append(groupNote)
+          }
           const paginationKind = document.createElement('select')
           for (const [value, label] of [['none', '不分页'], ['click', '点击下一页'], ['link', '链接分页']]) paginationKind.append(new Option(label, value))
           paginationKind.value = step.pagination?.kind || 'none'
@@ -1142,12 +1201,20 @@ module.exports = function setupStudioWorkbench () {
         }
         if (step.driver === 'page') {
           if (!Array.isArray(step.fields)) step.fields = []
-          const pickLocation = (field, index, input) => {
-            if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
-            pickerTarget = step; loopPickerMode = 'field'; loopPickerFieldIndex = index
-            invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+          if (step.source?.kind === 'table') {
+            const tableHint = '表格字段：位置填写表头文本（必须与页面表头一致）；表格模式暂不支持多层级路径。'
+            grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, undefined, tableHint)))
+          } else {
+            const pickLocation = (field, index) => {
+              if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+              const groups = step.source?.groups || []
+              const containerSelector = groups.length ? groups[groups.length - 1]?.selector : (step.source?.selector || '')
+              if (!containerSelector || !containerSelector.trim()) { setOrchestrationStatus('请先解析代表路径或至少填写一个层级选择器，再拾取字段位置。', 'error'); return }
+              pickerTarget = step; loopPickerMode = 'field'; loopPickerFieldIndex = index
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+            }
+            grid.append(orchestrationFieldSection('字段规则（相对最深记录容器）', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation)))
           }
-          grid.append(orchestrationLabel('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation), true))
         }
         grid.append(orchestrationLabel('最大页数', orchestrationInput('number', step.maxPages ?? 1, value => { step.maxPages = Number(value) || 1 }, { min: 1, max: 500, step: 1 })))
         grid.append(orchestrationLabel('最大条数', orchestrationInput('number', step.maxRecords ?? 1, value => { step.maxRecords = Number(value) || 1 }, { min: 1, max: 10000, step: 1 })))
@@ -1379,8 +1446,23 @@ module.exports = function setupStudioWorkbench () {
       const prefix = '第 ' + (index + 1) + ' 步：'
       if (step.kind === 'loop') {
         if (step.driver === 'page') {
-          if (!step.source || !step.source.selector || !step.source.selector.trim()) return prefix + '请填写记录容器选择器。'
-          if (step.source.selector.length > 2048) return prefix + '记录容器选择器过长（最多 2048 字符），请重新拾取更靠近数据区域的容器。'
+          const source = step.source || {}
+          if (!['dom', 'table'].includes(source.kind)) return prefix + '请选择容器类型。'
+          if (source.kind === 'table') {
+            if (!source.selector || !source.selector.trim()) return prefix + '请填写表格选择器。'
+            if (source.selector.length > 2048) return prefix + '表格选择器过长（最多 2048 字符）。'
+          } else {
+            if (source.rootSelector && source.rootSelector.length > 2048) return prefix + '采集区域 root 选择器过长（最多 2048 字符）。'
+            const groups = Array.isArray(source.groups) ? source.groups : []
+            if (groups.length > 8) return prefix + '层级最多 8 层。'
+            if (!groups.length && (!source.selector || !source.selector.trim())) return prefix + '请点击“解析代表路径”，或添加至少一个层级选择器。'
+            for (let groupIndex = 0; groupIndex < groups.length; groupIndex++) {
+              const group = groups[groupIndex]
+              if (!group || !group.selector || !group.selector.trim()) return prefix + '第 ' + (groupIndex + 1) + ' 层选择器不能为空。'
+              if (group.selector.length > 2048) return prefix + '第 ' + (groupIndex + 1) + ' 层选择器过长（最多 2048 字符）。'
+              if (typeof group.repeat !== 'boolean') return prefix + '第 ' + (groupIndex + 1) + ' 层缺少“重复组”设置。'
+            }
+          }
           const fieldError = validateDraftFields(step.fields, prefix); if (fieldError) return fieldError
           if (step.fields.some(field => field.location.length > 2048)) return prefix + '字段位置选择器过长（最多 2048 字符），请重新拾取。'
           if (step.pagination && !step.pagination.selector.trim()) return prefix + '请填写下一页选择器，或改为不分页。'
@@ -4228,26 +4310,64 @@ module.exports = function setupStudioWorkbench () {
     const pickerFieldIndex = loopPickerFieldIndex
     pickerTarget = null; loopPickerMode = null; loopPickerFieldName = ''; loopPickerFieldIndex = -1
     if (!step || !selection || !orchestration.steps.includes(step) || !payload) return
-    const css = typeof payload.css === 'string' ? payload.css.slice(0, 640) : ''
+    const rawCss = typeof payload.css === 'string' ? payload.css.slice(0, 4096) : ''
+    const css = rawCss.slice(0, 640)
     const xpath = typeof payload.xpath === 'string' ? payload.xpath.slice(0, 640) : ''
-    if (!css && !xpath) {
+    if (!rawCss && !xpath) {
       setOrchestrationStatus('没有取得可用的定位信息。', 'error')
       return
     }
     if (pickerMode && step.kind === 'loop') {
       if (step.driver === 'page') {
-        if (pickerMode === 'container') step.source = { ...(step.source || { kind: 'dom' }), selector: css }
-        if (pickerMode === 'field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) {
-          if (!step.source?.selector) { setOrchestrationStatus('请先拾取记录容器，再拾取字段位置。', 'error'); return }
+        if (pickerMode === 'root') {
+          step.source = { ...(step.source || { kind: 'dom', selector: '', groups: [] }), rootSelector: rawCss }
+          renderOrchestrationSteps()
+          setOrchestrationStatus('已拾取采集区域（root）。', 'success')
+          return
+        }
+        if (pickerMode === 'table' || pickerMode === 'container') {
+          step.source = { ...(step.source || { kind: 'dom' }), kind: pickerMode === 'table' ? 'table' : (step.source?.kind || 'dom'), selector: rawCss, groups: [] }
+          renderOrchestrationSteps()
+          setOrchestrationStatus(pickerMode === 'table' ? '已拾取表格。' : '已拾取容器。', 'success')
+          return
+        }
+        if (pickerMode === 'parse') {
           try {
-            const relative = await invoke('relative-selector', { contextRef: selection.contextRef, containerSelector: step.source.selector, elementSelector: css })
-            if (!relative || !relative.ok || !relative.selector) { setOrchestrationStatus('无法把所选元素转换为容器内的相对位置，请检查记录容器是否正确。', 'error'); return }
+            const parsed = await invoke('parse-hierarchy', { contextRef: selection.contextRef, rootSelector: step.source?.rootSelector || '', elementSelector: rawCss })
+            if (!parsed || !parsed.ok) {
+              const reason = parsed?.reason
+              const message = reason === 'NO_RECORD_LEVEL' ? '所选元素需要位于记录内部（例如先有 A 行，再点 A 内的字段 d.text）。'
+                : reason === 'ELEMENT_OUTSIDE_ROOT' ? '所选元素不在当前采集区域内，请检查 root。'
+                  : reason === 'ROOT_NOT_FOUND' ? '采集区域未找到，请重新拾取区域。'
+                    : reason === 'ELEMENT_NOT_FOUND' ? '未找到所选元素。' : '无法解析层级路径。'
+              setOrchestrationStatus(message, 'error'); return
+            }
+            step.source = { ...(step.source || { kind: 'dom' }), kind: 'dom', groups: parsed.groups.map(group => ({ selector: group.selector, repeat: group.repeat !== false, ...(group.name ? { name: group.name } : {}) })) }
+            if (step.source.rootSelector) step.source.rootSelector = step.source.rootSelector
+            else delete step.source.rootSelector
+            step.source.selector = step.source.groups.length ? step.source.groups[step.source.groups.length - 1].selector : ''
+            step.fields = [{ name: parsed.fieldName || 'field1', location: parsed.fieldSelector, type: 'string', required: true }]
+            renderOrchestrationSteps()
+            setOrchestrationStatus('已解析层级：' + parsed.groups.length + ' 层，当前页匹配 ' + parsed.leafCount + ' 条记录；字段 ' + (parsed.fieldName || 'field1') + '。', 'success')
+            return
+          } catch (error) { setOrchestrationStatus(errors[error.message] || error.message, 'error'); return }
+        }
+        if (pickerMode === 'field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) {
+          const groups = step.source?.groups || []
+          const containerSelector = groups.length ? groups[groups.length - 1]?.selector : step.source?.selector
+          if (!containerSelector) { setOrchestrationStatus('请先解析层级或填写记录层选择器，再拾取字段位置。', 'error'); return }
+          try {
+            const relative = await invoke('relative-selector', { contextRef: selection.contextRef, containerSelector, elementSelector: rawCss })
+            if (!relative || !relative.ok || !relative.selector) { setOrchestrationStatus('无法把所选元素转换为记录容器内的相对位置，请检查层级选择器。', 'error'); return }
             step.fields[pickerFieldIndex].location = relative.selector
           } catch (error) { setOrchestrationStatus(errors[error.message] || error.message, 'error'); return }
+          renderOrchestrationSteps()
+          setOrchestrationStatus('已拾取字段位置。', 'success')
+          return
         }
       }
       renderOrchestrationSteps()
-      setOrchestrationStatus(pickerMode === 'container' ? '已拾取容器。' : '已拾取字段位置。', 'success')
+      setOrchestrationStatus('已拾取。', 'success')
       return
     }
     const framePath = Array.isArray(payload.framePath) ? payload.framePath.filter(index => Number.isSafeInteger(index) && index >= 0 && index < 100) : []

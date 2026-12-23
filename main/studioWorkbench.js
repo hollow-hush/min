@@ -181,6 +181,7 @@ const studioHandlers = {
   'workbench:read-page-content': 'readPageContent',
   'workbench:preview-extraction': 'previewExtraction',
   'workbench:relative-selector': 'relativeSelector',
+  'workbench:parse-hierarchy': 'parseHierarchy',
   'workbench:get-collection-settings': 'getCollectionSettings',
   'workbench:save-collection-settings': 'saveCollectionSettings',
   'workbench:list-requests': 'listRequests',
