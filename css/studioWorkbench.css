@@ -4627,3 +4627,408 @@ p.studio-note {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+
+
+/* M13 configuration editor layout refresh */
+.studio-orchestration {
+  container-type: inline-size;
+  container-name: orchestration;
+}
+.studio-orchestration-editor-head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "back title actions";
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+}
+#studio-orchestration-to-list {
+  grid-area: back;
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.studio-orchestration-editor-title {
+  grid-area: title;
+  min-width: 0;
+}
+.studio-orchestration-editor-title input {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--studio-surface);
+}
+.studio-orchestration-editor-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.studio-orchestration-editor-actions .studio-button {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.studio-orchestration .studio-button-primary {
+  color: var(--studio-accent-contrast);
+  background: var(--studio-accent);
+  border-color: var(--studio-accent);
+}
+.studio-orchestration .studio-button-primary:not(:disabled):hover {
+  background: var(--studio-accent);
+  border-color: var(--studio-accent);
+  filter: brightness(0.96);
+}
+.studio-orchestration .studio-button-danger-text {
+  color: var(--studio-danger, #b42318);
+  background: transparent;
+  border-color: transparent;
+}
+.studio-orchestration .studio-button-danger-text:not(:disabled):hover {
+  color: var(--studio-danger, #b42318);
+  background: rgba(180, 35, 24, 0.06);
+  border-color: rgba(180, 35, 24, 0.2);
+}
+.studio-orchestration-steps {
+  gap: 14px;
+}
+.studio-orchestration-step {
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+}
+.studio-orchestration-step-head {
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--studio-line);
+  align-items: center;
+}
+.studio-orchestration-step-index {
+  font-size: 11px;
+  min-width: 22px;
+}
+.studio-orchestration-type {
+  max-width: 180px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: var(--studio-bg);
+}
+.studio-orchestration-step-actions {
+  gap: 6px;
+}
+.studio-orchestration-step-actions button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+.studio-orchestration-step .studio-orchestration-name {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--studio-bg);
+}
+.studio-orchestration-step .studio-button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.studio-orchestration-step .studio-button-small {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.studio-orchestration-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+.studio-orchestration-grid > .wide,
+.studio-orchestration-grid > .studio-orchestration-pick {
+  grid-column: 1 / -1;
+}
+.studio-orchestration-grid label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--studio-muted);
+}
+.studio-orchestration-grid input,
+.studio-orchestration-grid select,
+.studio-orchestration-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--studio-bg);
+  border: 1px solid var(--studio-line);
+}
+.studio-orchestration-grid input,
+.studio-orchestration-grid select {
+  height: 40px;
+  padding: 0 12px;
+}
+.studio-orchestration-grid textarea {
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  border-radius: 8px;
+}
+.studio-orchestration-capture-note {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.studio-orchestration-add-button {
+  width: 100%;
+  min-height: 40px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+.studio-orchestration-delete {
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--studio-danger, #b42318);
+  border-radius: 8px;
+}
+.studio-config-section {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+  background: var(--studio-surface);
+  min-width: 0;
+}
+.studio-config-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--studio-ink);
+}
+.studio-config-section-head {
+  display: grid;
+  gap: 4px;
+}
+.studio-config-section-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--studio-ink);
+}
+.studio-config-section-head p {
+  margin: 0;
+  color: var(--studio-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.studio-hierarchy-root-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.studio-hierarchy-root-row > label {
+  flex: 1;
+  min-width: 0;
+}
+.studio-hierarchy-root-row > .studio-button {
+  flex: none;
+}
+.studio-hierarchy-group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.studio-hierarchy-group-row > label:first-child {
+  min-width: 0;
+}
+.studio-orchestration-grid label.studio-hierarchy-repeat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--studio-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.studio-orchestration-grid label.studio-hierarchy-repeat input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--studio-accent);
+}
+.studio-hierarchy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.studio-hierarchy-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--studio-bg);
+  color: var(--studio-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.studio-field-section {
+  gap: 12px;
+}
+.studio-field-list {
+  display: grid;
+  gap: 12px;
+}
+.studio-field-hint {
+  color: var(--studio-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.studio-field-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--studio-line);
+  border-radius: 10px;
+  background: var(--studio-bg);
+  align-items: start;
+  min-width: 0;
+}
+.studio-field-card .studio-field-name,
+.studio-field-card .studio-field-location,
+.studio-field-card .studio-field-location-label {
+  grid-column: 1 / -1;
+}
+.studio-field-location {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.studio-field-location > .studio-field-location-label {
+  flex: 1;
+  min-width: 0;
+}
+.studio-field-location .studio-field-pick {
+  flex: none;
+}
+.studio-field-card .studio-field-type,
+.studio-field-card .studio-field-transform {
+  min-width: 0;
+}
+.studio-orchestration-grid label.studio-field-required {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--studio-ink);
+  font-size: 12px;
+}
+.studio-orchestration-grid label.studio-field-required input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--studio-accent);
+}
+.studio-field-remove {
+  justify-self: end;
+  align-self: center;
+}
+.studio-field-add {
+  width: 100%;
+  min-height: 40px;
+  border-style: dashed;
+  color: var(--studio-muted);
+  background: transparent;
+  font-size: 12.5px;
+}
+.studio-field-add:not(:disabled):hover {
+  color: var(--studio-ink);
+  border-color: var(--studio-accent);
+  background: var(--studio-bg);
+}
+.studio-orchestration-step details summary {
+  cursor: pointer;
+  color: var(--studio-ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@container orchestration (max-width: 640px) {
+  .studio-orchestration-editor-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "back title" "actions actions";
+    row-gap: 10px;
+    padding: 12px;
+  }
+  .studio-orchestration-editor-actions {
+    justify-self: end;
+    justify-content: flex-end;
+  }
+  .studio-orchestration-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .studio-orchestration-step {
+    padding: 12px;
+  }
+  .studio-orchestration-step .studio-button,
+  .studio-orchestration-step .studio-button-small {
+    min-height: 40px;
+  }
+  .studio-orchestration-grid input,
+  .studio-orchestration-grid select {
+    height: 40px;
+  }
+  .studio-hierarchy-group-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .studio-orchestration-grid label.studio-hierarchy-repeat {
+    min-height: 32px;
+  }
+  .studio-hierarchy-group-row > .studio-button {
+    justify-self: start;
+  }
+  .studio-field-remove {
+    justify-self: start;
+  }
+  .studio-config-section {
+    padding: 14px;
+  }
+}
+
+@container orchestration (max-width: 420px) {
+  .studio-field-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-hierarchy-root-row {
+    flex-wrap: wrap;
+  }
+  .studio-hierarchy-root-row > label {
+    flex-basis: 100%;
+  }
+  .studio-orchestration-editor-actions {
+    width: 100%;
+  }
+  .studio-orchestration-editor-actions .studio-button {
+    flex: 1;
+    padding: 0 8px;
+  }
+}

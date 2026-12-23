@@ -757,44 +757,43 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function orchestrationFieldSection (title, editor) {
-    const section = document.createElement('div'); section.className = 'wide'
-    const heading = document.createElement('div'); heading.style.fontWeight = '600'; heading.textContent = title
+    const section = document.createElement('div'); section.className = 'wide studio-config-section studio-field-section'
+    const heading = document.createElement('div'); heading.className = 'studio-config-section-title'; heading.textContent = title
     section.append(heading, editor); return section
   }
   function orchestrationFieldsEditor (fields, rerender, pickLocation, hintText) {
-    const wrap = document.createElement('div'); wrap.className = 'wide'; wrap.style.display = 'grid'; wrap.style.gap = '8px'
-    const hint = document.createElement('small'); hint.style.opacity = '.75'; hint.textContent = hintText || (pickLocation ? '字段名是最终数据集的列名；点击“拾取位置”在页面上选择元素，位置是相对最深记录容器内每一行的 CSS 选择器。' : '字段名是最终数据集的列名；接口字段填写响应行内的 JSON 路径（如 $.name）。')
+    const wrap = document.createElement('div'); wrap.className = 'wide studio-field-list'
+    const hint = document.createElement('small'); hint.className = 'studio-field-hint'; hint.textContent = hintText || (pickLocation ? '字段名是最终数据集的列名；点击“拾取位置”在页面上选择元素，位置是相对最深记录容器内每一行的 CSS 选择器。' : '字段名是最终数据集的列名；接口字段填写响应行内的 JSON 路径（如 $.name）。')
     wrap.append(hint)
     fields.forEach((field, index) => {
-      const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = '1fr 1fr'; row.style.gap = '8px'; row.style.padding = '10px'; row.style.border = '1px solid rgba(0,0,0,.08)'; row.style.borderRadius = '8px'
-      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '例如 name' }); name.style.width = '100%'; name.style.boxSizing = 'border-box'
-      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: pickLocation ? '例如 a.text 或 .name' : hintText ? '表头文本，例如 订单号' : '例如 $.name' }); location.style.width = '100%'; location.style.boxSizing = 'border-box'
+      const row = document.createElement('div'); row.className = 'studio-field-card'
+      const name = orchestrationInput('text', field.name || '', value => { field.name = value.trim() }, { placeholder: '例如 name' })
+      const location = orchestrationInput('text', field.location || '', value => { field.location = value.trim() }, { placeholder: pickLocation ? '例如 a.text 或 .name' : hintText ? '表头文本，例如 订单号' : '例如 $.name' })
       const type = document.createElement('select')
       for (const [value, label] of [['string', '文本'], ['number', '数字'], ['boolean', '布尔']]) type.append(new Option(label, value))
       type.value = field.type || 'string'; type.addEventListener('change', () => { field.type = type.value })
       const transform = document.createElement('select')
       for (const [value, label] of [['', '无转换'], ['trim', '去空格'], ['lowercase', '小写'], ['uppercase', '大写'], ['iso-date', 'ISO 日期'], ['decimal', '十进制数']]) transform.append(new Option(label, value))
       transform.value = field.transform || ''; transform.addEventListener('change', () => { if (transform.value) field.transform = transform.value; else delete field.transform })
-      const requiredLabel = document.createElement('label'); requiredLabel.style.display = 'flex'; requiredLabel.style.gap = '4px'; requiredLabel.style.alignItems = 'center'
+      const requiredLabel = document.createElement('label'); requiredLabel.className = 'studio-field-required'
       const required = document.createElement('input'); required.type = 'checkbox'; required.checked = field.required !== false; required.addEventListener('change', () => { field.required = required.checked })
       requiredLabel.append(required, document.createTextNode('必填'))
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除字段'
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-danger-text studio-button-small studio-field-remove'; remove.textContent = '删除字段'
       remove.addEventListener('click', () => { fields.splice(index, 1); rerender() })
-      const nameLabel = orchestrationLabel('字段名（输出列名）', name)
-      const locationLabel = orchestrationLabel('位置 / 选择器', location)
+      const nameLabel = orchestrationLabel('字段名（输出列名）', name); nameLabel.className += ' studio-field-name'
+      const locationLabel = orchestrationLabel('位置 / 选择器', location); locationLabel.className += ' studio-field-location-label'
       let locationControl = locationLabel
       if (pickLocation) {
-        const locWrap = document.createElement('div'); locWrap.style.gridColumn = '1 / -1'; locWrap.style.display = 'flex'; locWrap.style.gap = '6px'; locWrap.style.alignItems = 'flex-end'
-        locationLabel.style.flex = '1'; locationLabel.style.margin = '0'
-        const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'studio-button studio-button-secondary studio-button-small'; pick.textContent = '拾取位置'
+        const locWrap = document.createElement('div'); locWrap.className = 'studio-field-location'
+        const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'studio-button studio-button-secondary studio-button-small studio-field-pick'; pick.textContent = '拾取位置'
         pick.addEventListener('click', () => pickLocation(field, index, location))
         locWrap.append(locationLabel, pick); locationControl = locWrap
-      } else { locationLabel.style.gridColumn = '1 / -1' }
-      const typeLabel = orchestrationLabel('类型', type)
-      const transformLabel = orchestrationLabel('转换', transform)
+      }
+      const typeLabel = orchestrationLabel('类型', type); typeLabel.className += ' studio-field-type'
+      const transformLabel = orchestrationLabel('转换', transform); transformLabel.className += ' studio-field-transform'
       row.append(nameLabel, locationControl, typeLabel, transformLabel, requiredLabel, remove); wrap.append(row)
     })
-    const add = document.createElement('button'); add.type = 'button'; add.className = 'studio-button studio-button-secondary studio-button-small'; add.textContent = '添加字段'
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'studio-button studio-button-secondary studio-field-add'; add.textContent = '+ 添加字段'
     add.addEventListener('click', () => { fields.push({ name: 'field' + (fields.length + 1), location: '', type: 'string', required: true }); rerender() })
     wrap.append(add); return wrap
   }
@@ -1132,9 +1131,13 @@ module.exports = function setupStudioWorkbench () {
             const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
             pickRow.append(pickTable); grid.append(pickRow)
           } else {
+            const hierarchy = document.createElement('section'); hierarchy.className = 'wide studio-config-section studio-hierarchy-section'
+            const hierarchyHead = document.createElement('div'); hierarchyHead.className = 'studio-config-section-head'
+            const hierarchyTitle = document.createElement('h3'); hierarchyTitle.textContent = '层级规则'
+            const hierarchyDesc = document.createElement('p'); hierarchyDesc.textContent = '从外到内配置：采集区域 → 重复组 → … → 字段所属记录。'
+            hierarchyHead.append(hierarchyTitle, hierarchyDesc); hierarchy.append(hierarchyHead)
             const root = orchestrationInput('text', step.source.rootSelector || '', value => { if (value.trim()) step.source.rootSelector = value.trim(); else delete step.source.rootSelector }, { placeholder: '留空表示当前页面；例如 #orders' })
             const rootLabel = orchestrationLabel('采集区域（root，可选）', root)
-            rootLabel.style.flex = '1'; rootLabel.style.margin = '0'
             const pickRoot = document.createElement('button')
             pickRoot.type = 'button'; pickRoot.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; pickRoot.textContent = '拾取区域'
             pickRoot.addEventListener('click', async () => {
@@ -1142,26 +1145,24 @@ module.exports = function setupStudioWorkbench () {
               pickerTarget = step; loopPickerMode = 'root'
               invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
             })
-            const rootRow = document.createElement('div'); rootRow.className = 'wide'; rootRow.style.display = 'flex'; rootRow.style.gap = '8px'; rootRow.style.alignItems = 'flex-end'
-            rootRow.append(rootLabel, pickRoot); grid.append(rootRow)
-            const groupTitle = document.createElement('div'); groupTitle.className = 'wide'; groupTitle.style.fontWeight = '600'; groupTitle.textContent = '层级规则（从外到内：采集区域 → 重复组 → … → 字段所属记录）'
-            grid.append(groupTitle)
+            const rootRow = document.createElement('div'); rootRow.className = 'studio-hierarchy-root-row'
+            rootRow.append(rootLabel, pickRoot); hierarchy.append(rootRow)
             step.source.groups.forEach((group, groupIndex) => {
               group.repeat = group.repeat !== false
               const sel = orchestrationInput('text', group.selector || '', value => { group.selector = value.trim(); syncSelector() }, { placeholder: '例如 div.order-row' })
-              const selLabel = orchestrationLabel('层级 ' + (groupIndex + 1) + ' 选择器', sel); selLabel.style.flex = '1'; selLabel.style.minWidth = '160px'; selLabel.style.margin = '0'
-              const repeatLabel = document.createElement('label'); repeatLabel.style.display = 'flex'; repeatLabel.style.gap = '4px'; repeatLabel.style.alignItems = 'center'
+              const selLabel = orchestrationLabel('层级 ' + (groupIndex + 1) + ' 选择器', sel)
+              const repeatLabel = document.createElement('label'); repeatLabel.className = 'studio-hierarchy-repeat'
               const repeat = document.createElement('input'); repeat.type = 'checkbox'; repeat.checked = group.repeat
               repeat.addEventListener('change', () => { group.repeat = repeat.checked })
               repeatLabel.append(repeat, document.createTextNode('重复组'))
-              const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-secondary studio-button-small'; remove.textContent = '删除层级'
+              const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-danger-text studio-button-small'; remove.textContent = '删除层级'
               remove.addEventListener('click', () => { step.source.groups.splice(groupIndex, 1); syncSelector(); renderOrchestrationSteps() })
-              const groupRow = document.createElement('div'); groupRow.className = 'wide'; groupRow.style.display = 'flex'; groupRow.style.flexWrap = 'wrap'; groupRow.style.gap = '8px'; groupRow.style.alignItems = 'flex-end'
-              groupRow.append(selLabel, repeatLabel, remove); grid.append(groupRow)
+              const groupRow = document.createElement('div'); groupRow.className = 'studio-hierarchy-group-row'
+              groupRow.append(selLabel, repeatLabel, remove); hierarchy.append(groupRow)
             })
-            const groupActions = document.createElement('div'); groupActions.className = 'wide'; groupActions.style.display = 'flex'; groupActions.style.flexWrap = 'wrap'; groupActions.style.gap = '8px'; groupActions.style.alignItems = 'center'
+            const groupActions = document.createElement('div'); groupActions.className = 'studio-hierarchy-actions'
             const parseButton = document.createElement('button')
-            parseButton.type = 'button'; parseButton.className = 'studio-orchestration-pick studio-button studio-button-primary studio-button-small'; parseButton.textContent = '解析代表路径'
+            parseButton.type = 'button'; parseButton.className = 'studio-orchestration-pick studio-button studio-button-secondary studio-button-small'; parseButton.textContent = '解析代表路径'
             parseButton.addEventListener('click', async () => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
               pickerTarget = step; loopPickerMode = 'parse'
@@ -1169,11 +1170,11 @@ module.exports = function setupStudioWorkbench () {
             })
             const addGroup = document.createElement('button'); addGroup.type = 'button'; addGroup.className = 'studio-button studio-button-secondary studio-button-small'; addGroup.textContent = '添加层级'
             addGroup.addEventListener('click', () => { step.source.groups.push({ selector: '', repeat: true }); renderOrchestrationSteps() })
-            groupActions.append(parseButton, addGroup)
-            grid.append(groupActions)
-            const groupNote = document.createElement('p'); groupNote.className = 'studio-orchestration-capture-note'
-            groupNote.textContent = '操作：先点“拾取区域”（可选），再点“解析代表路径”并在页面选择一条具体字段元素，例如 d.text；系统会按 root → … → d.text 解析层级、生成相对字段位置。也可手动添加/调整层级并勾选重复组。最后一页只有一条记录属正常情况。'
-            grid.append(groupNote)
+            groupActions.append(parseButton, addGroup); hierarchy.append(groupActions)
+            const groupNote = document.createElement('p'); groupNote.className = 'studio-hierarchy-note'
+            groupNote.textContent = '操作说明：先拾取区域（可选），再解析代表路径并在页面点选一条具体字段元素（例如 d.text）；系统会按 root → … → d.text 解析层级并生成相对字段位置。也可手动添加/调整层级并勾选重复组。最后一页只有一条记录属正常情况。'
+            hierarchy.append(groupNote)
+            grid.append(hierarchy)
           }
           const paginationKind = document.createElement('select')
           for (const [value, label] of [['none', '不分页'], ['click', '点击下一页'], ['link', '链接分页']]) paginationKind.append(new Option(label, value))
