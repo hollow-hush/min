@@ -4104,13 +4104,16 @@ module.exports = function setupStudioWorkbench () {
       const title = document.createElement('div')
       title.className = 'studio-dataset-title'
       const fields = Array.isArray(item.rules?.fields) ? item.rules.fields.map(field => field.name).filter(Boolean) : []
-      title.textContent = '数据集 ' + item.id.slice(0, 8) + (fields.length ? ' · ' + fields.join('、') : '')
+      const baseName = item.name || '数据集'
+      title.textContent = baseName + (fields.length ? ' · ' + fields.join('、') : '')
       const meta = document.createElement('div')
       meta.className = 'studio-dataset-meta'
       const status = item.active ? '采集中' : (datasetLabels[item.status] || item.status)
       meta.textContent = status + ' · ' + item.pages + ' 页 · ' + item.count + ' 行' +
         (item.duplicates ? ' · ' + item.duplicates + ' 个重复' : '') +
-        (item.issueCount ? ' · ' + item.issueCount + ' 个问题' : '')
+        (item.issueCount ? ' · ' + item.issueCount + ' 个问题' : '') +
+        (item.createdAt ? ' · ' + formatOrchestrationTime(item.createdAt) : '') +
+        ' · ID ' + item.id.slice(0, 8)
       info.append(title, meta)
       const actions = document.createElement('div')
       actions.className = 'studio-dataset-actions'
@@ -4161,7 +4164,7 @@ module.exports = function setupStudioWorkbench () {
     if (selection?.contextRef !== contextRef) return
     const previous = selectedId || datasetPicker.value
     datasetPicker.replaceChildren(new Option('选择数据集', ''))
-    for (const item of datasets) datasetPicker.append(new Option(`${datasetLabels[item.status] || item.status} · ${item.count} 行 · ${item.id.slice(0, 8)}`, item.id))
+    for (const item of datasets) datasetPicker.append(new Option(`${item.name || '未命名数据集'} · ${datasetLabels[item.status] || item.status} · ${item.count} 行 · ${item.id.slice(0, 8)}`, item.id))
     datasetPicker.value = datasets.some(item => item.id === previous) ? previous : ''
     renderDatasetList(datasets)
   }
