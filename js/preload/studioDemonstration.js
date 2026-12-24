@@ -92,6 +92,10 @@
   function selectorsOf (element) {
     var business = attributeSelectors(element)
     var candidates = business.slice()
+    var byClassList = classListSelectorOf(element)
+    if (byClassList) candidates.push(byClassList)
+    var byClass = classSelectorOf(element)
+    if (byClass && byClass !== byClassList) candidates.push(byClass)
     var label = element.getAttribute('aria-label')
     if (label && label.length <= 120) candidates.push(element.localName + '[aria-label="' + CSS.escape(label) + '"]')
     var stable = candidates.filter(selector => selector.length <= 640 && document.querySelectorAll(selector).length === 1)
@@ -113,23 +117,44 @@
       for (var sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
         if (sibling.localName === tag) position++
       }
-      parts.unshift(node === document.documentElement ? tag : tag + ':nth-of-type(' + position + ')')
+      parts.unshift(node === document.documentElement ? tag : tag + stableClassSuffix(node) + ':nth-of-type(' + position + ')')
     }
     var selector = parts.join(' > ')
     return { selector: node || selector.length > 640 || document.querySelector(selector) !== element ? '' : selector }
   }
 
-  // Prefer a unique human-readable class over a brittle nth-of-type path for the
-  // activation container. Hashed class names are skipped.
-  function classSelectorOf (element) {
+  function stableClassNames (element) {
     var classes = (element.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean)
+    var names = []
     for (var index = 0; index < classes.length && index < 4; index++) {
       var name = classes[index]
       if (!/^[a-zA-Z][\w-]{2,60}$/.test(name) || /\d{3,}/.test(name)) continue
-      var selector = element.localName + '.' + CSS.escape(name)
-      if (document.querySelectorAll(selector).length === 1) return selector
+      names.push(name)
     }
-    return ''
+    return names
+  }
+
+  function stableClassSuffix (element) {
+    var names = stableClassNames(element)
+    return names.length ? '.' + CSS.escape(names[0]) : ''
+  }
+
+  // Prefer a unique human-readable class over a brittle nth-of-type path for the
+  // activation container. Hashed class names are skipped.
+  function classSelectorOf (element) {
+    var suffix = stableClassSuffix(element)
+    if (!suffix) return ''
+    var selector = element.localName + suffix
+    return document.querySelectorAll(selector).length === 1 ? selector : ''
+  }
+
+  // Prefer the full stable class set when unique: a.pager-link.next-page stays
+  // correct while a.pager-link alone would also match the previous-page link.
+  function classListSelectorOf (element) {
+    var names = stableClassNames(element)
+    if (!names.length) return ''
+    var selector = element.localName + names.map(function (name) { return '.' + CSS.escape(name) }).join('')
+    return document.querySelectorAll(selector).length === 1 ? selector : ''
   }
 
   // Some editors create their real input only after the surrounding field is activated.
