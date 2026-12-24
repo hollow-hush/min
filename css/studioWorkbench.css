@@ -5334,3 +5334,71 @@ details.studio-config-section:not([open]) > summary::after {
     width: 100%;
   }
 }
+
+/* dataset management list */
+.studio-dataset-manager {
+  display: grid;
+  gap: 8px;
+}
+.studio-dataset-empty {
+  padding: 12px 10px;
+  color: var(--studio-muted);
+  font-size: 11px;
+  text-align: center;
+  border: 1px dashed var(--studio-line);
+  border-radius: 8px;
+}
+.studio-dataset-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--studio-line);
+  border-radius: 9px;
+  background: var(--studio-bg);
+}
+.studio-dataset-card.selected {
+  border-color: var(--studio-accent);
+  background: var(--studio-surface);
+  box-shadow: inset 0 0 0 1px var(--studio-accent);
+}
+.studio-dataset-info {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.studio-dataset-title {
+  color: var(--studio-ink);
+  font-size: 12px;
+  font-weight: 700;
+  word-break: break-word;
+}
+.studio-dataset-meta {
+  color: var(--studio-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.studio-dataset-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.studio-dataset-actions .studio-button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+.studio-button-danger {
+  color: var(--studio-danger, #b42318);
+  border-color: rgba(180, 35, 24, 0.28);
+  background: transparent;
+}
+.studio-button-danger:not(:disabled):hover {
+  color: var(--studio-danger, #b42318);
+  border-color: var(--studio-danger, #b42318);
+  background: rgba(180, 35, 24, 0.06);
+}

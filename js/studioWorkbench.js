@@ -177,6 +177,7 @@ module.exports = function setupStudioWorkbench () {
     WORKFLOW_PARAMETER_UNAVAILABLE: '接口响应缺少后续步骤需要的参数。',
     ROOT_NOT_FOUND: '采集区域 root 没有匹配到元素，请清除 root 或重新选择包含结果的区域。',
     FIELDS_OUTSIDE_ROOT: '采集区域 root 内没有匹配到任何字段元素，root 可能选成了分页按钮或无关区域；请清除 root 或重新拾取结果容器。',
+    DATASET_NOT_FOUND: '数据集不存在或已被删除。',
     INVALID_SOURCE_SELECTOR: '提取范围需要有效的 CSS 选择器。',
     INVALID_FIELD_SELECTOR: '提取字段需要有效的 CSS 选择器。',
     INVALID_TABLE: '未定位到受支持的表格。',
@@ -247,6 +248,7 @@ module.exports = function setupStudioWorkbench () {
     cancel: ['RUNNING', 'READY', 'PAUSED', 'WAITING_USER']
   }
   const datasetLabels = {
+    READY: '未完成',
     COMPLETE: '已完成',
     PARTIAL: '部分完成',
     FAILED: '失败',
@@ -568,6 +570,7 @@ module.exports = function setupStudioWorkbench () {
       setSettingsStatus('')
       refreshLogInfo()
       refreshPrompts().catch(() => {})
+      refreshDatasets().catch(() => {})
     }
     if (!focus) return
     if (open) settingsBack.focus()
@@ -4083,6 +4086,74 @@ module.exports = function setupStudioWorkbench () {
       crawlResult.append(item)
     }
   }
+  function renderDatasetList (datasets) {
+    const manager = get('studio-dataset-manager')
+    manager.replaceChildren()
+    if (!datasets.length) {
+      const empty = document.createElement('div')
+      empty.className = 'studio-dataset-empty'
+      empty.textContent = '还没有数据集。执行一次采集后点击“刷新数据集”。'
+      manager.append(empty)
+      return
+    }
+    for (const item of datasets) {
+      const card = document.createElement('div')
+      card.className = 'studio-dataset-card' + (datasetPicker.value === item.id ? ' selected' : '')
+      const info = document.createElement('div')
+      info.className = 'studio-dataset-info'
+      const title = document.createElement('div')
+      title.className = 'studio-dataset-title'
+      const fields = Array.isArray(item.rules?.fields) ? item.rules.fields.map(field => field.name).filter(Boolean) : []
+      title.textContent = '数据集 ' + item.id.slice(0, 8) + (fields.length ? ' · ' + fields.join('、') : '')
+      const meta = document.createElement('div')
+      meta.className = 'studio-dataset-meta'
+      const status = item.active ? '采集中' : (datasetLabels[item.status] || item.status)
+      meta.textContent = status + ' · ' + item.pages + ' 页 · ' + item.count + ' 行' +
+        (item.duplicates ? ' · ' + item.duplicates + ' 个重复' : '') +
+        (item.issueCount ? ' · ' + item.issueCount + ' 个问题' : '')
+      info.append(title, meta)
+      const actions = document.createElement('div')
+      actions.className = 'studio-dataset-actions'
+      const view = document.createElement('button')
+      view.type = 'button'
+      view.className = 'studio-button studio-button-secondary studio-button-small'
+      view.textContent = datasetPicker.value === item.id ? '已查看' : '查看'
+      view.disabled = datasetPicker.value === item.id
+      view.addEventListener('click', () => request(async () => {
+        datasetPicker.value = item.id
+        datasetOffset = 0
+        dataset = undefined
+        await readDataset()
+        await refreshDatasets(item.id)
+      }))
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'studio-button studio-button-danger studio-button-small'
+      remove.textContent = '删除'
+      remove.disabled = item.active
+      remove.title = item.active ? '采集中的数据集不能删除' : '删除这个数据集'
+      remove.addEventListener('click', () => request(async () => {
+        if (!selection) return
+        if (!window.confirm('删除数据集 ' + item.id.slice(0, 8) + '（' + item.count + ' 行）？删除后无法恢复。')) return
+        await invoke('delete-dataset', { contextRef: selection.contextRef, id: item.id })
+        if (datasetPicker.value === item.id) {
+          datasetPicker.value = ''
+          dataset = undefined
+          datasetOffset = 0
+          clearTimeout(datasetTimer)
+          crawlStatus.textContent = ''
+          crawlResult.replaceChildren()
+          exportJob = undefined
+          exportStatus.textContent = ''
+        }
+        await refreshDatasets()
+        updateButtons()
+      }))
+      actions.append(view, remove)
+      card.append(info, actions)
+      manager.append(card)
+    }
+  }
   async function refreshDatasets (selectedId) {
     const contextRef = selection?.contextRef
     if (!contextRef) return
@@ -4090,14 +4161,23 @@ module.exports = function setupStudioWorkbench () {
     if (selection?.contextRef !== contextRef) return
     const previous = selectedId || datasetPicker.value
     datasetPicker.replaceChildren(new Option('选择数据集', ''))
-    for (const item of datasets) datasetPicker.append(new Option(`${item.count} 行 · ${item.rules.source.selector} · ${item.id.slice(0, 8)}`, item.id))
-    if (datasets.some(item => item.id === previous)) datasetPicker.value = previous
+    for (const item of datasets) datasetPicker.append(new Option(`${datasetLabels[item.status] || item.status} · ${item.count} 行 · ${item.id.slice(0, 8)}`, item.id))
+    datasetPicker.value = datasets.some(item => item.id === previous) ? previous : ''
+    renderDatasetList(datasets)
   }
   async function readDataset () {
     clearTimeout(datasetTimer)
     const contextRef = selection?.contextRef
     const id = datasetPicker.value
-    if (!contextRef || !id) return
+    if (!contextRef) return
+    if (!id) {
+      dataset = undefined
+      datasetOffset = 0
+      crawlStatus.textContent = ''
+      crawlResult.replaceChildren()
+      updateButtons()
+      return
+    }
     const result = await invoke('get-dataset', { contextRef, id, offset: datasetOffset })
     if (selection?.contextRef !== contextRef || datasetPicker.value !== id) return
     dataset = result.dataset
@@ -4113,6 +4193,7 @@ module.exports = function setupStudioWorkbench () {
     datasetOffset = 0
     crawlPreview = undefined
     datasetPicker.replaceChildren(new Option('Choose a dataset', ''))
+    get('studio-dataset-manager').replaceChildren()
     crawlResult.replaceChildren()
     crawlStatus.textContent = ''
   }
@@ -4141,6 +4222,8 @@ module.exports = function setupStudioWorkbench () {
     await readDataset()
   }))
   get('studio-dataset-list').addEventListener('click', () => request(async () => { await refreshDatasets(); await readDataset() }))
+  const crawlSettingsSection = get('studio-settings-crawl')
+  if (crawlSettingsSection) crawlSettingsSection.addEventListener('toggle', () => { if (crawlSettingsSection.open && selection) refreshDatasets().catch(() => {}) })
   for (const [control, change] of [['prev', -100], ['next', 100]]) {
     get('studio-dataset-' + control).addEventListener('click', () => request(async () => { datasetOffset += change; await readDataset() }))
   }

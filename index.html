@@ -639,8 +639,12 @@
                 <button id="studio-retry-save" class="studio-button studio-button-secondary" type="button">保存重试默认值</button>
                 <p id="studio-retry-status" class="studio-note" role="status"></p>
                 <span class="studio-settings-subhead">数据集</span>
-                <label for="studio-dataset-picker">绑定站点中的数据集</label><select id="studio-dataset-picker"></select>
-                <button id="studio-dataset-list" class="studio-button studio-button-secondary" disabled>刷新数据集</button>
+                <p class="studio-note">当前绑定站点的数据集；点击“查看”加载数据，点击“删除”移除数据集。</p>
+                <select id="studio-dataset-picker" hidden></select>
+                <div class="studio-button-row">
+                  <button id="studio-dataset-list" class="studio-button studio-button-secondary" disabled>刷新数据集</button>
+                </div>
+                <div id="studio-dataset-manager" class="studio-dataset-manager"></div>
                 <div class="studio-button-row">
                   <button id="studio-crawl-pause" class="studio-button studio-button-secondary" disabled>暂停</button>
                   <button id="studio-crawl-resume" class="studio-button studio-button-secondary" disabled>从检查点继续</button>

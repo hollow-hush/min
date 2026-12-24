@@ -20,7 +20,7 @@ const studioCommandErrors = new Set([
   'ENCRYPTION_UNAVAILABLE', 'ORCHESTRATION_DECRYPT_FAILED',
   'CAPTURE_BUSY', 'CAPTURE_NOT_FOUND', 'CAPTURE_TOO_LARGE', 'CAPTURE_DECRYPT_FAILED',
   'CANCELLED',
-  'PROMPT_NOT_FOUND', 'INVALID_PROMPT', 'ROOT_NOT_FOUND', 'FIELDS_OUTSIDE_ROOT'
+  'PROMPT_NOT_FOUND', 'INVALID_PROMPT', 'ROOT_NOT_FOUND', 'FIELDS_OUTSIDE_ROOT', 'DATASET_NOT_FOUND'
 ])
 let studioService
 const pickerShells = new Map()
@@ -235,6 +235,7 @@ const studioHandlers = {
   'workbench:pause-crawl': 'pauseCrawl',
   'workbench:resume-crawl': 'resumeCrawl',
   'workbench:list-datasets': 'listDatasets',
+  'workbench:delete-dataset': 'deleteDataset',
   'workbench:get-dataset': 'getDataset',
   'workbench:start-dataset-export': 'startDatasetExport',
   'workbench:get-dataset-export': 'getDatasetExport',
