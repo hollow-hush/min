@@ -5402,3 +5402,55 @@ details.studio-config-section:not([open]) > summary::after {
   border-color: var(--studio-danger, #b42318);
   background: rgba(180, 35, 24, 0.06);
 }
+
+.studio-api-response {
+  border: 1px solid rgba(120, 100, 70, 0.22);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.studio-api-response summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.studio-api-response-json {
+  margin: 8px 0 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background: rgba(45, 35, 22, 0.06);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.studio-api-field-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+.studio-api-field-picker small {
+  color: inherit;
+  opacity: 0.72;
+}
+.studio-api-field-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px 12px;
+}
+.studio-api-field-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.studio-api-field-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-orchestration-api-error {
+  color: #a13a22;
+}
