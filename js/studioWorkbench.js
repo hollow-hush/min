@@ -302,6 +302,7 @@ module.exports = function setupStudioWorkbench () {
   let loopPickerFieldIndex = -1
   let collapsedUi = new Set()
   const apiLoopTests = new Map()
+  const apiTreeCollapsed = new Map()
   let captureStep = null
   let captureId = ''
   let captureActive = false
@@ -736,8 +737,9 @@ module.exports = function setupStudioWorkbench () {
       const driver = previous?.driver === 'api' ? 'api' : 'page'
       const fields = Array.isArray(previous?.fields) && previous.fields.length ? previous.fields : [{ name: 'field1', location: '', type: 'string', required: false }]
       if (driver === 'api') {
-        return Object.assign(base, { driver: 'api', source: typeof previous?.source === 'string' ? previous.source : '', fields,
-          responseSelector: previous?.responseSelector || '$.items', maxPages: previous?.maxPages ?? 1, maxRecords: previous?.maxRecords ?? 1,
+        const apiFields = previous?.driver === 'api' && Array.isArray(previous.fields) ? previous.fields : []
+        return Object.assign(base, { driver: 'api', source: typeof previous?.source === 'string' ? previous.source : '', fields: apiFields,
+          maxPages: previous?.maxPages ?? 1, maxRecords: previous?.maxRecords ?? 1,
           intervalMs: previous?.intervalMs ?? 100, ...(previous?.intervalMaxMs !== undefined && { intervalMaxMs: previous.intervalMaxMs }),
           dedupe: previous?.dedupe || [], ...(previous?.retry && { retry: previous.retry }) })
       }
@@ -779,77 +781,16 @@ module.exports = function setupStudioWorkbench () {
     return area
   }
 
-  function apiReadJsonPath (value, path) {
-    if (typeof path !== 'string' || !path.startsWith('$')) return undefined
-    if (path === '$') return value
-    const rest = path.slice(1)
-    let current = value
-    let index = 0
-    while (index < rest.length) {
-      if (rest[index] === '.') {
-        const match = /^\.([A-Za-z_$][A-Za-z0-9_$-]*)/.exec(rest.slice(index))
-        if (!match) return undefined
-        if (current === null || typeof current !== 'object' || Array.isArray(current) || !Object.prototype.hasOwnProperty.call(current, match[1])) return undefined
-        current = current[match[1]]
-        index += match[0].length
-      } else if (rest[index] === '[') {
-        const match = /^\[(\d+)\]/.exec(rest.slice(index))
-        if (!match || !Array.isArray(current)) return undefined
-        current = current[Number(match[1])]
-        index += match[0].length
-      } else return undefined
-    }
-    return current
+  function apiKeySegment (key) {
+    return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? '.' + key : '[' + JSON.stringify(key) + ']'
   }
 
-  function apiListCandidates (value) {
-    const candidates = []
-    const visit = (node, path, depth) => {
-      if (depth > 6 || candidates.length > 30) return
-      if (Array.isArray(node)) {
-        if (node.some(item => item !== null && typeof item === 'object' && !Array.isArray(item))) {
-          candidates.push({ path, count: node.length, rows: node })
-        }
-        return
-      }
-      if (!node || typeof node !== 'object') return
-      for (const [key, child] of Object.entries(node)) {
-        if (!/^[A-Za-z_$][A-Za-z0-9_$-]*$/.test(key)) continue
-        if (child && typeof child === 'object') visit(child, path + '.' + key, depth + 1)
-      }
-    }
-    visit(value, '$', 0)
-    return candidates
+  function apiSensitiveKey (key) {
+    return /pass(word)?|token|cookie|authorization|secret|credential|api.?key/i.test(key)
   }
 
-  function apiFieldCandidates (rows) {
-    const found = new Map()
-    const sensitive = /pass(word)?|token|cookie|authorization|secret|credential|api.?key/i
-    const visit = (node, path, depth) => {
-      if (found.size >= 200 || depth > 8) return
-      if (node === null || typeof node !== 'object') {
-        if (path) found.set(path, '')
-        return
-      }
-      if (Array.isArray(node)) return
-      for (const [key, child] of Object.entries(node)) {
-        if (!/^[A-Za-z_$][A-Za-z0-9_$-]*$/.test(key) || sensitive.test(key)) continue
-        visit(child, path ? path + '.' + key : '$.' + key, depth + 1)
-      }
-    }
-    for (const row of rows.slice(0, 20)) visit(row, '', 0)
-    const used = new Set()
-    const values = []
-    for (const path of found.keys()) {
-      let base = path.split('.').pop().replace(/[^A-Za-z0-9_$-]/g, '_') || 'field'
-      if (['__proto__', 'prototype', 'constructor'].includes(base)) base = 'field'
-      let name = base
-      let suffix = 2
-      while (used.has(name)) name = base + '_' + suffix++
-      used.add(name)
-      values.push({ name, location: path })
-    }
-    return values
+  function apiWildcardCount (path) {
+    return (path.match(/\[\*\]/g) || []).length
   }
 
   function apiUniqueFieldName (fields, baseName) {
@@ -859,6 +800,83 @@ module.exports = function setupStudioWorkbench () {
     let suffix = 2
     while (fields.some(field => field.name === name)) name = base + '_' + suffix++
     return name
+  }
+
+  function apiFieldBaseName (path) {
+    const clean = path.replace(/\[\*\]/g, '')
+    const segment = clean.split('.').pop() || 'field'
+    const cleanSegment = segment.replace(/\[|"|\]/g, '').replace(/[^A-Za-z0-9_$\u4e00-\u9fff-]/g, '_')
+    return cleanSegment || 'field'
+  }
+
+  function apiValueSummary (value) {
+    if (value === null) return 'null'
+    if (Array.isArray(value)) return '[数组 · ' + value.length + ' 项]'
+    if (typeof value === 'object') return '{对象}'
+    if (typeof value === 'string') return '"' + (value.length > 30 ? value.slice(0, 30) + '…' : value) + '"'
+    return String(value)
+  }
+
+  function renderApiJsonTree (step, response, collapsed) {
+    const root = document.createElement('div')
+    root.className = 'wide studio-api-json-tree'
+    const hint = document.createElement('small')
+    hint.className = 'studio-field-hint'
+    hint.textContent = '勾选任意节点即可按 JSONPath 采集；数组显示结构模板 [*]。所有值按字符串处理；空串、null 原样展示，路径不存在显示“未采集”。'
+    root.append(hint)
+    const renderNode = (value, path, depth, sensitive, isRoot) => {
+      const node = document.createElement('div'); node.className = 'studio-json-tree-node'
+      const row = document.createElement('div'); row.className = 'studio-json-tree-row'; row.style.paddingLeft = (depth * 16) + 'px'
+      const isObject = value !== null && typeof value === 'object' && !Array.isArray(value)
+      const isArray = Array.isArray(value)
+      const expandable = isObject ? Object.keys(value).length > 0 : isArray && value.length > 0
+      const isOpen = expandable && !collapsed.has(path)
+      if (expandable) {
+        const toggle = document.createElement('button')
+        toggle.type = 'button'; toggle.className = 'studio-json-tree-toggle'; toggle.textContent = isOpen ? '▼' : '▸'
+        toggle.title = isOpen ? '收起' : '展开'
+        toggle.addEventListener('click', () => { if (collapsed.has(path)) collapsed.delete(path); else collapsed.add(path); renderOrchestrationSteps() })
+        row.append(toggle)
+      } else {
+        const spacer = document.createElement('span'); spacer.className = 'studio-json-tree-spacer'; row.append(spacer)
+      }
+      if (!isRoot) {
+        const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'studio-json-tree-checkbox'
+        checkbox.checked = step.fields.some(field => field.location === path)
+        const wildcardCount = apiWildcardCount(path)
+        checkbox.disabled = wildcardCount > 1 || sensitive
+        checkbox.title = wildcardCount > 1 ? '嵌套数组子项不可单独选择，请勾选数组节点本身' : sensitive ? '敏感字段不可采集' : '选择 JSONPath：' + path
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) {
+            if (!step.fields.some(field => field.location === path)) {
+              step.fields.push({ name: apiUniqueFieldName(step.fields, apiFieldBaseName(path)), location: path, type: 'string', required: false })
+            }
+          } else {
+            step.fields = step.fields.filter(field => field.location !== path)
+          }
+          renderOrchestrationSteps()
+        })
+        row.append(checkbox)
+      }
+      const pathLabel = document.createElement('span'); pathLabel.className = 'studio-json-path'
+      pathLabel.textContent = path + (isObject || isArray ? '  ' + apiValueSummary(value) : ': ' + apiValueSummary(value))
+      pathLabel.title = path
+      row.append(pathLabel); node.append(row)
+      if (isOpen && expandable) {
+        const children = document.createElement('div'); children.className = 'studio-json-tree-children'
+        if (isObject) {
+          for (const key of Object.keys(value)) {
+            children.append(renderNode(value[key], path + apiKeySegment(key), depth + 1, sensitive || apiSensitiveKey(key), false))
+          }
+        } else {
+          children.append(renderNode(value[0], path + '[*]', depth + 1, sensitive, false))
+        }
+        node.append(children)
+      }
+      return node
+    }
+    root.append(renderNode(response, '$', 0, false, true))
+    return root
   }
 
   function orchestrationFieldSection (title, editor, collapseKey) {
@@ -1301,7 +1319,6 @@ module.exports = function setupStudioWorkbench () {
         } else {
           if (typeof step.source !== 'string') step.source = ''
           if (!Array.isArray(step.fields)) step.fields = []
-          if (typeof step.responseSelector !== 'string' || !step.responseSelector) step.responseSelector = '$.items'
 
           const captureButton = document.createElement('button')
           captureButton.type = 'button'
@@ -1317,10 +1334,6 @@ module.exports = function setupStudioWorkbench () {
           const sourceArea = orchestrationTextArea(step.source, value => { step.source = value }, '使用 ctx.loop.page 请求当前页并返回原始 JSON；不要写循环或鉴权逻辑')
           grid.append(orchestrationLabel('一页请求 JS', sourceArea, true))
 
-          const responseSelector = orchestrationInput('text', step.responseSelector, value => { step.responseSelector = value.trim() }, { placeholder: '$.items' })
-          responseSelector.addEventListener('change', () => renderOrchestrationSteps())
-          grid.append(orchestrationLabel('响应列表路径', responseSelector, true))
-
           const testButton = document.createElement('button')
           testButton.type = 'button'
           testButton.className = 'studio-button studio-button-secondary studio-button-small'
@@ -1334,18 +1347,9 @@ module.exports = function setupStudioWorkbench () {
             renderOrchestrationSteps()
             try {
               const result = await invoke('test-api-request', { contextRef: selection.contextRef, source: step.source })
-              const response = result?.response
-              const candidates = apiListCandidates(response)
-              let listPath = step.responseSelector
-              let rows = apiReadJsonPath(response, listPath)
-              if (!Array.isArray(rows)) {
-                const best = candidates.slice().sort((left, right) => right.count - left.count)[0]
-                if (best) { listPath = best.path; step.responseSelector = listPath; rows = best.rows }
-                else listPath = step.responseSelector
-              }
-              apiLoopTests.set(step.id, { loading: false, source: step.source, response, listPath, error: '' })
+              apiLoopTests.set(step.id, { loading: false, source: step.source, response: result?.response, error: '' })
               renderOrchestrationSteps()
-              setOrchestrationStatus('测试请求成功，可查看响应并选择字段。', 'success')
+              setOrchestrationStatus('测试请求成功，可在 JSON 树中勾选字段。', 'success')
             } catch (error) {
               const message = errors[error.message] || error.message
               apiLoopTests.set(step.id, { loading: false, source: step.source, response: null, error: message })
@@ -1364,8 +1368,8 @@ module.exports = function setupStudioWorkbench () {
             errorBox.textContent = apiState.error; grid.append(errorBox)
           } else if (apiState && Object.prototype.hasOwnProperty.call(apiState, 'response')) {
             const stale = apiState.source !== step.source
-            const responseDetails = document.createElement('details'); responseDetails.className = 'wide studio-api-response'; responseDetails.open = true
-            const responseSummary = document.createElement('summary'); responseSummary.textContent = '响应 JSON'
+            const responseDetails = document.createElement('details'); responseDetails.className = 'wide studio-api-response'
+            const responseSummary = document.createElement('summary'); responseSummary.textContent = '查看原始响应 JSON'
             const raw = document.createElement('pre'); raw.className = 'studio-api-response-json'
             let rawText = ''
             try { rawText = JSON.stringify(apiState.response, null, 2) } catch { rawText = String(apiState.response) }
@@ -1376,57 +1380,13 @@ module.exports = function setupStudioWorkbench () {
               const warning = document.createElement('p'); warning.className = 'studio-orchestration-capture-note wide'
               warning.textContent = '请求 JS 已修改，请重新点击“测试请求”后再选择字段。'; grid.append(warning)
             } else {
-              const candidates = apiListCandidates(apiState.response)
-              const rows = apiReadJsonPath(apiState.response, step.responseSelector)
-              if (candidates.length > 1 && Array.isArray(rows)) {
-                const candidateLabel = document.createElement('label'); candidateLabel.className = 'wide'
-                candidateLabel.append(document.createTextNode('识别到的响应列表'))
-                const candidateSelect = document.createElement('select')
-                for (const candidate of candidates) candidateSelect.append(new Option(candidate.path + ' · ' + candidate.count + ' 条', candidate.path))
-                if (candidates.some(candidate => candidate.path === step.responseSelector)) candidateSelect.value = step.responseSelector
-                candidateSelect.addEventListener('change', () => { step.responseSelector = candidateSelect.value; renderOrchestrationSteps() })
-                candidateLabel.append(candidateSelect); grid.append(candidateLabel)
-              }
-              if (!Array.isArray(rows)) {
-                const noList = document.createElement('p'); noList.className = 'studio-orchestration-capture-note wide'
-                noList.textContent = '当前响应列表路径不是数组；请修改“响应列表路径”或从识别结果中选择后再选字段。'; grid.append(noList)
-              } else {
-                const fieldCandidates = apiFieldCandidates(rows)
-                const picker = document.createElement('div'); picker.className = 'wide studio-api-field-picker'
-                const pickerTitle = document.createElement('strong'); pickerTitle.textContent = '从响应选择字段'
-                const pickerNote = document.createElement('small')
-                pickerNote.textContent = '已识别列表 ' + step.responseSelector + '，共 ' + rows.length + ' 行；勾选字段后保存到字段规则，运行时按字段路径泛化到整个列表。'
-                picker.append(pickerTitle, pickerNote)
-                if (!fieldCandidates.length) {
-                  const none = document.createElement('p'); none.className = 'studio-orchestration-capture-note'
-                  none.textContent = '响应列表中没有可选择的标量字段。'; picker.append(none)
-                } else {
-                  const options = document.createElement('div'); options.className = 'studio-api-field-options'
-                  for (const candidate of fieldCandidates) {
-                    const label = document.createElement('label'); label.className = 'studio-api-field-option'
-                    const checkbox = document.createElement('input'); checkbox.type = 'checkbox'
-                    checkbox.checked = step.fields.some(field => field.location === candidate.location)
-                    checkbox.addEventListener('change', () => {
-                      if (checkbox.checked) {
-                        if (!step.fields.some(field => field.location === candidate.location)) {
-                          step.fields.push({ name: apiUniqueFieldName(step.fields, candidate.name), location: candidate.location, type: 'string', required: false })
-                        }
-                      } else {
-                        step.fields = step.fields.filter(field => field.location !== candidate.location)
-                      }
-                      renderOrchestrationSteps()
-                    })
-                    const text = document.createElement('span'); text.textContent = candidate.location; text.title = '字段名：' + candidate.name
-                    label.append(checkbox, text); options.append(label)
-                  }
-                  picker.append(options)
-                }
-                grid.append(picker)
-              }
+              const collapsed = apiTreeCollapsed.get(step.id) || new Set()
+              apiTreeCollapsed.set(step.id, collapsed)
+              grid.append(renderApiJsonTree(step, apiState.response, collapsed))
             }
           }
-          const fieldHint = '从测试响应选择或手动填写字段 JSONPath；所有值按文本保存，缺失/空值显示“未采集”。'
-          grid.append(orchestrationFieldSection('字段规则（JSONPath，文本保存）', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, undefined, fieldHint, true), 'module:' + step.id + ':fields'))
+          const fieldHint = '勾选上方 JSONPath 生成字段，也可手动修改；所有值按字符串保存，空串/null 原样展示，路径不存在显示“未采集”。'
+          grid.append(orchestrationFieldSection('字段规则（JSONPath，字符串）', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, undefined, fieldHint, true), 'module:' + step.id + ':fields'))
         }
         if (step.driver === 'page') {
           if (!Array.isArray(step.fields)) step.fields = []
@@ -1691,11 +1651,10 @@ module.exports = function setupStudioWorkbench () {
         } else {
           if (typeof step.source !== 'string' || !step.source.trim()) return prefix + '请填写或捕获一页请求 JS。'
           if (step.source.length > 50000) return prefix + '请求 JS 过长（最多 50000 字符）。'
-          if (typeof step.responseSelector !== 'string' || !step.responseSelector.trim().startsWith('$')) return prefix + '请填写响应列表路径（JSONPath，例如 $.items）。'
-          if (step.responseSelector.length > 2048) return prefix + '响应列表路径过长（最多 2048 字符）。'
           const fieldError = validateDraftFields(step.fields, prefix); if (fieldError) return fieldError
           if (step.fields.some(field => !String(field.location || '').trim().startsWith('$'))) return prefix + '字段位置需为 JSONPath（以 $ 开头）。'
           if (step.fields.some(field => String(field.location).length > 2048)) return prefix + '字段位置过长（最多 2048 字符）。'
+          if (step.fields.some(field => (String(field.location).match(/\[\*\]/g) || []).length > 1)) return prefix + '嵌套数组子项不可单独选择，请勾选数组节点本身。'
         }
         if (!Number.isSafeInteger(Number(step.maxPages)) || Number(step.maxPages) < 1 || Number(step.maxPages) > 500) return prefix + '最大页数需为 1–500。'
         if (!Number.isSafeInteger(Number(step.maxRecords)) || Number(step.maxRecords) < 1 || Number(step.maxRecords) > 10000) return prefix + '最大条数需为 1–10000。'

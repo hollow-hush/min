@@ -5454,3 +5454,43 @@ details.studio-config-section:not([open]) > summary::after {
 .studio-orchestration-api-error {
   color: #a13a22;
 }
+
+.studio-api-json-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(120, 100, 70, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.5);
+  max-height: 420px;
+  overflow: auto;
+}
+.studio-json-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  white-space: nowrap;
+}
+.studio-json-tree-toggle {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.studio-json-tree-spacer {
+  display: inline-block;
+  width: 16px;
+  flex: none;
+}
+.studio-json-tree-checkbox {
+  margin: 0;
+  flex: none;
+}
+.studio-json-path {
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
