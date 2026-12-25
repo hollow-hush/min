@@ -300,8 +300,9 @@ for (const [channel, method] of Object.entries(studioHandlers)) {
     } catch (error) {
       const code = error?.code || error?.message
       const safe = studioCommandErrors.has(code) ? code : 'WORKBENCH_REQUEST_FAILED'
-      studioLogger[safe === 'WORKBENCH_REQUEST_FAILED' ? 'error' : 'warn']('ipc.failed', { channel, method, code: safe, durationMs: Date.now() - startedAt, error })
-      return { error: safe }
+      const detail = safe === code && typeof error?.detail === 'string' && error.detail.trim() ? error.detail.trim().slice(0, 1200) : ''
+      studioLogger[safe === 'WORKBENCH_REQUEST_FAILED' ? 'error' : 'warn']('ipc.failed', { channel, method, code: safe, durationMs: Date.now() - startedAt, error, ...(detail && { detail }) })
+      return { error: safe, ...(detail && { detail }) }
     }
   })
 }

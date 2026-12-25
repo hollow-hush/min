@@ -144,7 +144,7 @@ module.exports = function setupStudioWorkbench () {
     REPLAY_START_PAGE_MISMATCH: '请恢复录制时的业务页面后重试。',
     INVALID_WORKFLOW_SOURCE: '请选择工作台生成的录制 JS 文件。',
     WORKFLOW_UNAVAILABLE: '当前没有可执行的录制脚本。',
-    INVALID_ORCHESTRATION: '请检查编排名称、步骤字段和延迟。',
+    INVALID_ORCHESTRATION: '编排配置校验失败。',
     ORCHESTRATION_NOT_FOUND: '编排不存在或已被删除。',
     UNSUPPORTED_STEP: '当前版本还不能执行滑动或 AI 填写步骤。',
     INVALID_OUTPUTS: '请求输出必须返回 { outputs: { ... } }。',
@@ -500,7 +500,7 @@ module.exports = function setupStudioWorkbench () {
       const result = await invoke('list-prompts', {})
       renderPrompts(result.items || [])
     } catch (error) {
-      setSettingsStatus(errors[error.message] || error.message, 'error')
+      setSettingsStatus(errorText(error), 'error')
     }
   }
 
@@ -541,7 +541,7 @@ module.exports = function setupStudioWorkbench () {
           refreshPrompts()
         }).catch(error => {
           save.disabled = false
-          setSettingsStatus(errors[error.message] || error.message, 'error')
+          setSettingsStatus(errorText(error), 'error')
         })
       })
       reset.addEventListener('click', () => {
@@ -551,7 +551,7 @@ module.exports = function setupStudioWorkbench () {
           refreshPrompts()
         }).catch(error => {
           reset.disabled = false
-          setSettingsStatus(errors[error.message] || error.message, 'error')
+          setSettingsStatus(errorText(error), 'error')
         })
       })
       actions.append(save, reset)
@@ -614,7 +614,7 @@ module.exports = function setupStudioWorkbench () {
       const result = await invoke('read-page-content', { contextRef: selection.contextRef })
       pageContentMeta.textContent = (result.title || '页面') + ' · ' + (result.content?.markdown?.length || 0) + ' 字符' + (result.content?.truncated ? ' · 已截断' : '')
       pageContentBody.replaceChildren(renderMarkdown(result.content?.markdown || ''))
-    } catch (error) { pageContentMeta.textContent = errors[error.message] || error.message }
+    } catch (error) { pageContentMeta.textContent = errorText(error) }
   }
   async function loadCollectionRetrySettings () {
     try {
@@ -638,7 +638,7 @@ module.exports = function setupStudioWorkbench () {
       retryStatus.textContent = '已保存重试默认值。'
       retryMax.value = String(result.retry.maxRetries); retryBackoffMin.value = String(result.retry.backoff.minMs); retryBackoffMax.value = String(result.retry.backoff.maxMs)
       retryReauth.checked = result.retry.reauthOn401 !== false; retryPageFailure.value = result.retry.onPageFailure; retrySkipped.value = JSON.stringify(result.retry.skippedPageFields || {}, null, 2)
-    } catch (error) { retryStatus.textContent = errors[error.message] || error.message }
+    } catch (error) { retryStatus.textContent = errorText(error) }
   }
   function setOrchestrationStatus (message, kind = '') {
     orchestrationStatus.textContent = message
@@ -720,7 +720,7 @@ module.exports = function setupStudioWorkbench () {
     orchestrationListView.hidden = false
     orchestrationEditorView.hidden = true
     updateButtons()
-    refreshOrchestrationList().catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error'))
+    refreshOrchestrationList().catch(error => setOrchestrationListStatus(errorText(error), 'error'))
   }
 
   function defaultOrchestrationStep (kind, previous) {
@@ -807,6 +807,24 @@ module.exports = function setupStudioWorkbench () {
     const segment = clean.split('.').pop() || 'field'
     const cleanSegment = segment.replace(/\[|"|\]/g, '').replace(/[^A-Za-z0-9_$\u4e00-\u9fff-]/g, '_')
     return cleanSegment || 'field'
+  }
+
+  function normalizeLegacyApiLoopStep (step) {
+    if (!step || step.kind !== 'loop' || step.driver !== 'api') return
+    const selector = typeof step.responseSelector === 'string' ? step.responseSelector.trim() : ''
+    delete step.responseSelector
+    delete step.requestStepId
+    delete step.authSource
+    delete step.sourceEncrypted
+    if (!Array.isArray(step.fields)) step.fields = []
+    if (!selector.startsWith('$')) return
+    const rowBase = selector.includes('[*]') ? selector : selector + '[*]'
+    for (const field of step.fields) {
+      if (!field || typeof field.location !== 'string' || !field.location.startsWith('$')) continue
+      if (field.location === rowBase || field.location.startsWith(rowBase + '.') || field.location.startsWith(rowBase + '[')) continue
+      if (field.location === '$') field.location = rowBase
+      else field.location = rowBase + field.location.slice(1)
+    }
   }
 
   function apiValueSummary (value) {
@@ -1011,7 +1029,7 @@ module.exports = function setupStudioWorkbench () {
       await invoke('start-picker', { contextRef: selection.contextRef })
     } catch (error) {
       pickerTarget = null
-      setOrchestrationStatus(errors[error.message] || error.message, 'error')
+      setOrchestrationStatus(errorText(error), 'error')
     }
   }
 
@@ -1271,7 +1289,7 @@ module.exports = function setupStudioWorkbench () {
             pickTable.addEventListener('click', async () => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
               pickerTarget = step; loopPickerMode = 'table'
-              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errorText(error), 'error') })
             })
             const pickRow = document.createElement('div'); pickRow.className = 'wide'; pickRow.style.display = 'flex'; pickRow.style.gap = '8px'; pickRow.style.alignItems = 'center'
             pickRow.append(pickTable); grid.append(pickRow)
@@ -1283,7 +1301,7 @@ module.exports = function setupStudioWorkbench () {
             pickRoot.addEventListener('click', async () => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
               pickerTarget = step; loopPickerMode = 'root'
-              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errorText(error), 'error') })
             })
             const clearRoot = document.createElement('button')
             clearRoot.type = 'button'; clearRoot.className = 'studio-button studio-button-secondary studio-button-small'; clearRoot.textContent = '清除区域'; clearRoot.disabled = !step.source.rootSelector
@@ -1311,12 +1329,13 @@ module.exports = function setupStudioWorkbench () {
             pickPage.addEventListener('click', async () => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
               pickerTarget = step; loopPickerMode = 'pagination'
-              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; setOrchestrationStatus(errorText(error), 'error') })
             })
             const pageRow = document.createElement('div'); pageRow.className = 'studio-pagination-row wide'
             pageRow.append(pageLabel, pickPage); grid.append(pageRow)
           }
         } else {
+          normalizeLegacyApiLoopStep(step)
           if (typeof step.source !== 'string') step.source = ''
           if (!Array.isArray(step.fields)) step.fields = []
 
@@ -1351,7 +1370,7 @@ module.exports = function setupStudioWorkbench () {
               renderOrchestrationSteps()
               setOrchestrationStatus('测试请求成功，可在 JSON 树中勾选字段。', 'success')
             } catch (error) {
-              const message = errors[error.message] || error.message
+              const message = errorText(error)
               apiLoopTests.set(step.id, { loading: false, source: step.source, response: null, error: message })
               renderOrchestrationSteps()
               setOrchestrationStatus(message, 'error')
@@ -1394,7 +1413,7 @@ module.exports = function setupStudioWorkbench () {
             const pickLocation = (field, index) => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
               pickerTarget = step; loopPickerMode = 'table-field'; loopPickerFieldIndex = index
-              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errorText(error), 'error') })
             }
             const tableHint = '表格字段：点击“拾取”后选择表格表头或该列数据单元格，自动填入表头文本；所有值按文本保存，缺失显示“未采集”。'
             grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation, tableHint, true), 'module:' + step.id + ':fields'))
@@ -1402,7 +1421,7 @@ module.exports = function setupStudioWorkbench () {
             const pickLocation = (field, index) => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
               pickerTarget = step; loopPickerMode = 'field'; loopPickerFieldIndex = index
-              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errorText(error), 'error') })
             }
             const fieldHint = '每个字段单独拾取并作为一列提取；所有值按文本保存；缺失或出错显示“未采集”。'
             grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation, fieldHint, true), 'module:' + step.id + ':fields'))
@@ -1425,7 +1444,7 @@ module.exports = function setupStudioWorkbench () {
           try {
             const result = await invoke('preview-extraction', { contextRef: selection.contextRef, step: JSON.parse(JSON.stringify(step)) })
             showExtractionPreview(result)
-          } catch (error) { setOrchestrationStatus(errors[error.message] || error.message, 'error') }
+          } catch (error) { setOrchestrationStatus(errorText(error), 'error') }
         })
         grid.append(previewButton)
       }
@@ -1465,7 +1484,7 @@ module.exports = function setupStudioWorkbench () {
       const card = document.createElement('div')
       card.className = 'studio-orchestration-card'
       card.tabIndex = 0
-      card.addEventListener('click', () => openOrchestration(item.id).catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error')))
+      card.addEventListener('click', () => openOrchestration(item.id).catch(error => setOrchestrationListStatus(errorText(error), 'error')))
       card.addEventListener('keydown', event => { if (event.key === 'Enter') card.click() })
       const head = document.createElement('div')
       head.className = 'studio-orchestration-card-head'
@@ -1485,7 +1504,7 @@ module.exports = function setupStudioWorkbench () {
       run.title = '执行这组编排'
       run.addEventListener('click', event => {
         event.stopPropagation()
-        runOrchestration(item).catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error'))
+        runOrchestration(item).catch(error => setOrchestrationListStatus(errorText(error), 'error'))
       })
       const remove = document.createElement('button')
       remove.type = 'button'
@@ -1494,7 +1513,7 @@ module.exports = function setupStudioWorkbench () {
       remove.title = '删除这组编排'
       remove.addEventListener('click', event => {
         event.stopPropagation()
-        deleteOrchestrationById(item).catch(error => setOrchestrationListStatus(errors[error.message] || error.message, 'error'))
+        deleteOrchestrationById(item).catch(error => setOrchestrationListStatus(errorText(error), 'error'))
       })
       actions.append(run, remove)
       card.append(head, meta, actions)
@@ -1525,10 +1544,10 @@ module.exports = function setupStudioWorkbench () {
       const result = await invoke('execute-orchestration', { contextRef: selection.contextRef, id, authorized: true, inputValues, dryRun: true,
         ...(modelSelect.value && { modelId: modelSelect.value }) })
       const passed = result.steps.filter(step => step.status === 'OK').length
-      const issues = result.steps.filter(step => step.status !== 'OK').map(step => `${step.index}. ${step.name}：${step.status === 'NEEDS_INPUT' ? '需要输入' : '有问题'}${step.code ? '（' + (errors[step.code] || step.code) + '）' : ''}`)
+      const issues = result.steps.filter(step => step.status !== 'OK').map(step => `${step.index}. ${step.name}：${step.status === 'NEEDS_INPUT' ? '需要输入' : '有问题'}${step.code ? '（' + (errors[step.code] || step.code) + (step.detail ? '：' + step.detail : '') + '）' : ''}`)
       status('试运行：' + passed + '/' + result.total + ' 步通过。' + (issues.length ? ' ' + issues.join('；') : ''), result.ok ? 'success' : 'error')
     } catch (error) {
-      status(errors[error.message] || error.message, 'error')
+      status(errorText(error), 'error')
     } finally {
       orchestrationRunning = false
       updateButtons()
@@ -1574,14 +1593,18 @@ module.exports = function setupStudioWorkbench () {
         orchestrationRetry.title = result.stepKind === 'request'
           ? '失败步骤是接口请求，可能已产生写操作或结果未知；确认页面状态后再重试。'
           : '从失败步骤重试：已成功步骤不会重复执行。'
-        const position = result.stepIndex ? '第 ' + result.stepIndex + ' 步' : '步骤 ' + (result.stepId || '?')
-        const label = result.stepName ? position + '「' + result.stepName + '」' : position
-        const reason = errors[result.code] || result.message || result.code
-        const input = result.input ? '（参数：' + result.input + '）' : ''
-        status(label + '失败：' + reason + input, 'error')
+        if (result.code === 'INVALID_ORCHESTRATION' && !result.stepId && result.detail) {
+          status((errors[result.code] || result.code) + '：' + result.detail, 'error')
+        } else {
+          const position = result.stepIndex ? '第 ' + result.stepIndex + ' 步' : '步骤 ' + (result.stepId || '?')
+          const label = result.stepName ? position + '「' + result.stepName + '」' : position
+          const reason = (errors[result.code] || result.message || result.code) + (result.detail ? '：' + result.detail : '')
+          const input = result.input ? '（参数：' + result.input + '）' : ''
+          status(label + '失败：' + reason + input, 'error')
+        }
       }
     } catch (error) {
-      status(errors[error.message] || error.message, 'error')
+      status(errorText(error), 'error')
     } finally {
       orchestrationRunning = false
       updateButtons()
@@ -1635,6 +1658,7 @@ module.exports = function setupStudioWorkbench () {
       const step = orchestration.steps[index]
       const prefix = '第 ' + (index + 1) + ' 步：'
       if (step.kind === 'loop') {
+        normalizeLegacyApiLoopStep(step)
         if (step.driver === 'page') {
           const source = step.source || {}
           if (!['dom', 'table'].includes(source.kind)) return prefix + '请选择容器类型。'
@@ -1684,7 +1708,7 @@ module.exports = function setupStudioWorkbench () {
       setOrchestrationStatus('已保存，共 ' + saved.steps.length + ' 步。', 'success')
       refreshOrchestrationList().catch(() => {})
     } catch (error) {
-      setOrchestrationStatus(errors[error.message] || error.message, 'error')
+      setOrchestrationStatus(errorText(error), 'error')
     } finally {
       orchestrationBusy = false
       orchestrationSave.disabled = false
@@ -1709,7 +1733,7 @@ module.exports = function setupStudioWorkbench () {
       await refreshOrchestrationList()
       showOrchestrationListView()
     } catch (error) {
-      setOrchestrationListStatus(errors[error.message] || error.message, 'error')
+      setOrchestrationListStatus(errorText(error), 'error')
     } finally {
       orchestrationBusy = false
       updateButtons()
@@ -2076,7 +2100,7 @@ module.exports = function setupStudioWorkbench () {
         renderCaptureRequests()
       }
     } catch (error) {
-      setCaptureStatus(errors[error.message] || error.message, 'error')
+      setCaptureStatus(errorText(error), 'error')
     } finally {
       captureBusy = false
       updateCaptureButtons()
@@ -2118,7 +2142,7 @@ module.exports = function setupStudioWorkbench () {
     renderCaptureRequests()
     setCaptureStatus('')
     updateCaptureButtons()
-    loadOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error'))
+    loadOrchestrationCapture().catch(error => setCaptureStatus(errorText(error), 'error'))
   }
 
   async function closeCapturePanel () {
@@ -2163,7 +2187,7 @@ module.exports = function setupStudioWorkbench () {
       setCaptureStatus('捕获中：在页面完成操作，然后点击“停止捕获”。')
       startCapturePolling()
     } catch (error) {
-      setCaptureStatus(errors[error.message] || error.message, 'error')
+      setCaptureStatus(errorText(error), 'error')
     } finally {
       captureBusy = false
       updateCaptureButtons()
@@ -2191,7 +2215,7 @@ module.exports = function setupStudioWorkbench () {
         captureItems.length ? 'success' : '')
       renderCaptureRequests()
     } catch (error) {
-      setCaptureStatus(errors[error.message] || error.message, 'error')
+      setCaptureStatus(errorText(error), 'error')
       if (captureActive) startCapturePolling()
       throw error
     } finally {
@@ -2228,7 +2252,7 @@ module.exports = function setupStudioWorkbench () {
       renderCaptureRequests()
       setCaptureStatus('已丢弃捕获。')
     } catch (error) {
-      setCaptureStatus(errors[error.message] || error.message, 'error')
+      setCaptureStatus(errorText(error), 'error')
     } finally {
       captureBusy = false
       updateCaptureButtons()
@@ -2435,7 +2459,7 @@ module.exports = function setupStudioWorkbench () {
       }
     } catch (error) {
       captureTestError = error.message || 'ACTION_FAILED'
-      showCaptureTestResult('执行状态：失败\n错误：' + (errors[error.message] || error.message))
+      showCaptureTestResult('执行状态：失败\n错误：' + (errorText(error)))
     } finally {
       captureTestRunning = false
       updateCaptureButtons()
@@ -2447,7 +2471,7 @@ module.exports = function setupStudioWorkbench () {
     const question = '测试执行失败：' + captureTestError + '\n请修正请求 JS 和/或 analysis，并重新提交 request_js_submit。'
     runCaptureAnalysis(question).catch(error => {
       captureTestError = error.message || 'ACTION_FAILED'
-      showCaptureTestResult('执行状态：失败\n错误：' + (errors[error.message] || error.message))
+      showCaptureTestResult('执行状态：失败\n错误：' + (errorText(error)))
     })
   }
 
@@ -2582,7 +2606,7 @@ module.exports = function setupStudioWorkbench () {
     } catch (error) {
       if (error.message === 'CANCELLED') captureAnalysisState = 'CANCELLED'
       else captureAnalysisState = 'FAILED'
-      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errors[error.message] || error.message),
+      captureMessages[pendingIndex] = { role: 'assistant', text: '分析失败：' + (errorText(error)),
         state: 'failed', tools: captureMessages[pendingIndex]?.tools || [] }
       renderCaptureThread()
     } finally {
@@ -2824,7 +2848,7 @@ module.exports = function setupStudioWorkbench () {
       await invoke('resume-orchestration', { runId: pending.runId, ...(cancel ? { cancel: true } : { value: orchestrationInputValue.value }) })
       if (run?.runId === pending.runId) refresh(pending.runId).catch(() => {})
     } catch (error) {
-      status.textContent = errors[error.message] || error.message
+      status.textContent = errorText(error)
     }
   }
 
@@ -2947,7 +2971,7 @@ module.exports = function setupStudioWorkbench () {
       setTimeout(() => {
         invoke('command-run', { runId: snapshot.runId, command: 'resume' })
           .then(next => { if (next) render(next) })
-          .catch(error => { status.textContent = errors[error.message] || error.message })
+          .catch(error => { status.textContent = errorText(error) })
       }, 0)
     }
     status.textContent = needsResume ? '正在跟随当前页面…' : (labels[snapshot.status] || snapshot.status)
@@ -3224,7 +3248,7 @@ module.exports = function setupStudioWorkbench () {
       await work()
     } catch (error) {
       logUi('error', 'ui.request.failed', { code: error.message, settings: !settings.hidden })
-      const message = errors[error.message] || 'Agent 无法完成这个请求。'
+      const message = error?.message ? errorText(error) : 'Agent 无法完成这个请求。'
       status.textContent = message
       if (['INVALID_CONTEXT', 'CONTEXT_UNAVAILABLE', 'DOCUMENT_CHANGED'].includes(error.message)) setContextError(message)
       if (!settings.hidden) setSettingsStatus(message, 'error')
@@ -3237,8 +3261,19 @@ module.exports = function setupStudioWorkbench () {
   async function invoke (name, payload) {
     const response = await ipc.invoke('workbench:' + name, payload)
     if (!response) return response
-    if (response.error) throw new Error(response.error)
+    if (response.error) {
+      const error = new Error(response.error)
+      if (typeof response.detail === 'string' && response.detail.trim()) error.detail = response.detail.trim()
+      throw error
+    }
     return response
+  }
+
+  function errorText (error) {
+    const code = error?.message || ''
+    const base = errors[code] || code
+    const detail = typeof error?.detail === 'string' ? error.detail.trim() : ''
+    return detail ? base + '：' + detail : base
   }
 
   function recordingModelScope () {
@@ -3346,18 +3381,18 @@ module.exports = function setupStudioWorkbench () {
     invoke('reset-all-prompts', {}).then(result => {
       renderPrompts(result.items || [])
       setSettingsStatus('已恢复全部默认提示词。', 'success')
-    }).catch(error => setSettingsStatus(errors[error.message] || error.message, 'error'))
+    }).catch(error => setSettingsStatus(errorText(error), 'error'))
       .finally(() => { promptsResetAll.disabled = false })
   })
   orchestrationOpen.addEventListener('click', () => showOrchestration(true))
   orchestrationBack.addEventListener('click', () => showOrchestration(false))
   captureTabChat.addEventListener('click', () => setCaptureView('chat'))
   captureTabResult.addEventListener('click', () => setCaptureView('result'))
-  captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureBack.addEventListener('click', () => { closeCapturePanel().catch(error => setCaptureStatus(errorText(error), 'error')) })
   captureToggleDetail.addEventListener('click', toggleCaptureDetail)
-  captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureStart.addEventListener('click', () => { startOrchestrationCapture().catch(error => setCaptureStatus(errorText(error), 'error')) })
   captureStop.addEventListener('click', () => { stopOrchestrationCapture().catch(() => {}) })
-  captureDiscard.addEventListener('click', () => { discardOrchestrationCapture().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureDiscard.addEventListener('click', () => { discardOrchestrationCapture().catch(error => setCaptureStatus(errorText(error), 'error')) })
   captureSearch.addEventListener('input', () => renderCaptureRequests())
   captureTypeFilter.addEventListener('change', () => renderCaptureRequests())
   captureStatusFilter.addEventListener('change', () => renderCaptureRequests())
@@ -3369,14 +3404,14 @@ module.exports = function setupStudioWorkbench () {
     captureSelectedSet.clear()
     renderCaptureRequests()
   })
-  captureAnalyze.addEventListener('click', () => { runCaptureAnalysis().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
-  captureTestRun.addEventListener('click', () => { runCaptureTest().catch(error => setCaptureStatus(errors[error.message] || error.message, 'error')) })
+  captureAnalyze.addEventListener('click', () => { runCaptureAnalysis().catch(error => setCaptureStatus(errorText(error), 'error')) })
+  captureTestRun.addEventListener('click', () => { runCaptureTest().catch(error => setCaptureStatus(errorText(error), 'error')) })
   captureTestStop.addEventListener('click', () => {
     if (!selection || !captureId || !captureTestRunning) return
     captureTestStop.disabled = true
     invoke('cancel-test-orchestration', { contextRef: selection.contextRef, captureId }).catch(error => {
       captureTestError = error.message || 'ACTION_FAILED'
-      showCaptureTestResult('执行状态：失败\n错误：' + (errors[error.message] || error.message))
+      showCaptureTestResult('执行状态：失败\n错误：' + (errorText(error)))
     })
   })
   captureTestRepair.addEventListener('click', () => repairCaptureTest())
@@ -3416,7 +3451,7 @@ module.exports = function setupStudioWorkbench () {
   orchestrationAdd.addEventListener('click', addOrchestrationStep)
   orchestrationSave.addEventListener('click', () => request(saveOrchestration))
   orchestrationRun.addEventListener('click', () => runOrchestration())
-  orchestrationDryRun.addEventListener('click', () => dryRunOrchestration(orchestration).catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error')))
+  orchestrationDryRun.addEventListener('click', () => dryRunOrchestration(orchestration).catch(error => setOrchestrationStatus(errorText(error), 'error')))
   orchestrationRetry.addEventListener('click', () => {
     const failure = lastOrchestrationFailure
     if (!failure || orchestrationRunning) return
@@ -3425,7 +3460,7 @@ module.exports = function setupStudioWorkbench () {
       : '将只重新执行失败步骤及其后的步骤，已成功步骤不会重复。'
     if (!window.confirm('从失败步骤重试？' + detail)) return
     runOrchestration(orchestration, { stepId: failure.stepId, inputValues: failure.inputValues })
-      .catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error'))
+      .catch(error => setOrchestrationStatus(errorText(error), 'error'))
   })
   orchestrationInputConfirm.addEventListener('click', () => submitOrchestrationInput())
   orchestrationInputCancel.addEventListener('click', () => submitOrchestrationInput(true))
@@ -3612,7 +3647,7 @@ module.exports = function setupStudioWorkbench () {
       const data = await invoke('export-legacy-data', {})
       await navigator.clipboard.writeText(JSON.stringify(data, null, 2))
       status.textContent = '已复制旧数据：' + data.drafts.length + ' 份草稿、' + data.published.length + ' 份已发布 Skill。'
-    } catch (error) { status.textContent = errors[error.message] || error.message }
+    } catch (error) { status.textContent = errorText(error) }
   })
   try { demoIncludeStatic.checked = localStorage.getItem('studio-demo-include-static') === 'true' } catch { /* Preferences are optional. */ }
   demoIncludeStatic.addEventListener('change', () => {
@@ -4139,7 +4174,7 @@ module.exports = function setupStudioWorkbench () {
       status.textContent = analysis.state === 'complete' ? '录制分析完成' : '录制分析未完成'
       if (!panel.hidden && settings.hidden) goal.focus()
     } catch (error) {
-      appendRecordingMessage('assistant', '分析没有完成。' + (errors[error.message] || error.message))
+      appendRecordingMessage('assistant', '分析没有完成。' + (errorText(error)))
       throw error
     } finally {
       pending.remove()
@@ -4668,7 +4703,7 @@ module.exports = function setupStudioWorkbench () {
     if (!panel.hidden) showOrchestrationInput(event)
   })
 
-  pageContentOpen.addEventListener('click', () => { openPageContent().catch(error => setOrchestrationStatus(errors[error.message] || error.message, 'error')) })
+  pageContentOpen.addEventListener('click', () => { openPageContent().catch(error => setOrchestrationStatus(errorText(error), 'error')) })
   pageContentBack.addEventListener('click', () => closePageContent())
   extractionPreviewClose.addEventListener('click', () => { extractionPreviewPanel.hidden = true })
   retrySave.addEventListener('click', () => { saveCollectionRetrySettings().catch(() => {}) })
