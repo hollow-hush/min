@@ -270,7 +270,8 @@ ipc.on('studio-picker:selected', (event, raw) => {
     xpath: typeof raw.xpath === 'string' ? raw.xpath.slice(0, 640) : '',
     framePath,
     tag: typeof raw.tag === 'string' ? raw.tag.slice(0, 40) : '',
-    name: typeof raw.name === 'string' ? raw.name.slice(0, 160) : ''
+    name: typeof raw.name === 'string' ? raw.name.slice(0, 160) : '',
+    tableHeader: typeof raw.tableHeader === 'string' ? raw.tableHeader.slice(0, 200) : ''
   })
 })
 

@@ -1431,8 +1431,13 @@ module.exports = function setupStudioWorkbench () {
         if (step.driver === 'page') {
           if (!Array.isArray(step.fields)) step.fields = []
           if (step.source?.kind === 'table') {
-            const tableHint = '表格字段：位置填写表头文本（必须与页面表头一致）；所有值按文本保存，缺失显示“未采集”。'
-            grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, undefined, tableHint, true), 'module:' + step.id + ':fields'))
+            const pickLocation = (field, index) => {
+              if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
+              pickerTarget = step; loopPickerMode = 'table-field'; loopPickerFieldIndex = index
+              invoke('start-picker', { contextRef: selection.contextRef }).catch(error => { pickerTarget = null; loopPickerMode = null; loopPickerFieldIndex = -1; setOrchestrationStatus(errors[error.message] || error.message, 'error') })
+            }
+            const tableHint = '表格字段：点击“拾取”后选择表格表头或该列数据单元格，自动填入表头文本；所有值按文本保存，缺失显示“未采集”。'
+            grid.append(orchestrationFieldSection('字段规则', orchestrationFieldsEditor(step.fields, renderOrchestrationSteps, pickLocation, tableHint, true), 'module:' + step.id + ':fields'))
           } else {
             const pickLocation = (field, index) => {
               if (!selection) { setOrchestrationStatus('请先绑定当前页面。', 'error'); return }
@@ -4651,6 +4656,17 @@ module.exports = function setupStudioWorkbench () {
           step.fields[pickerFieldIndex].location = generalized
           renderOrchestrationSteps()
           setOrchestrationStatus('已拾取字段选择器。', 'success')
+          return
+        }
+        if (pickerMode === 'table-field' && Number.isSafeInteger(pickerFieldIndex) && step.fields?.[pickerFieldIndex]) {
+          const header = typeof payload.tableHeader === 'string' ? payload.tableHeader.trim() : ''
+          if (!header) {
+            setOrchestrationStatus('没有识别到表头，请选择表格表头或该列数据单元格。', 'error')
+            return
+          }
+          step.fields[pickerFieldIndex].location = header
+          renderOrchestrationSteps()
+          setOrchestrationStatus('已拾取表格列：' + header, 'success')
           return
         }
       }

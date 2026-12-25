@@ -408,6 +408,21 @@
     event.stopImmediatePropagation()
   }
 
+  function pickerTableHeader (element) {
+    var cell = element.closest('th, td')
+    if (!cell) return ''
+    var table = cell.closest('table')
+    if (!table) return ''
+    var row = cell.parentElement
+    var head = table.tHead
+    if (!row || !head || !head.rows.length) return ''
+    var headerRow = head.rows[0]
+    if (row.parentElement === head) return (cell.innerText || '').trim().slice(0, 200)
+    var index = Array.prototype.indexOf.call(row.cells, cell)
+    if (index < 0 || index >= headerRow.cells.length) return ''
+    return (headerRow.cells[index].innerText || '').trim().slice(0, 200)
+  }
+
   function pickerClick (event) {
     if (!picker) return
     event.preventDefault()
@@ -423,7 +438,8 @@
       xpath: pickerXPath(element),
       framePath: [],
       tag: element.localName,
-      name: normalizeName(element.getAttribute('aria-label') || element.innerText || '')
+      name: normalizeName(element.getAttribute('aria-label') || element.innerText || ''),
+      tableHeader: pickerTableHeader(element)
     }
     ipc.send('studio-picker:selected', payload)
     pickerStop()
