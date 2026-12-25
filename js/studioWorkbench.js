@@ -1416,7 +1416,7 @@ module.exports = function setupStudioWorkbench () {
                       }
                       renderOrchestrationSteps()
                     })
-                    const text = document.createElement('span'); text.textContent = candidate.name + ' · ' + candidate.location
+                    const text = document.createElement('span'); text.textContent = candidate.location; text.title = '字段名：' + candidate.name
                     label.append(checkbox, text); options.append(label)
                   }
                   picker.append(options)
