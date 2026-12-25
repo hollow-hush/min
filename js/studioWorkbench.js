@@ -131,7 +131,7 @@ module.exports = function setupStudioWorkbench () {
     UNKNOWN: '结果未知'
   }
   const errors = {
-    INVALID_CONTEXT: '没有找到当前活动页面，请打开一个页面后重试。',
+    INVALID_CONTEXT: '当前页面绑定已失效或没有可用页面，请打开页面并点击“刷新当前页”后重试。',
     DOCUMENT_CHANGED: '页面已经变化。',
     SESSION_EXPIRED: '登录状态已失效，请在当前页面重新登录后继续。',
     CONTEXT_IN_USE: '这个页面已有正在进行的运行。',
@@ -2451,7 +2451,8 @@ module.exports = function setupStudioWorkbench () {
         if (value !== undefined) values[input.name] = value
       }
       const payload = { contextRef: selection.contextRef, captureId, js: captureGenerated, inputs: captureGeneratedInputs, values,
-        ...(captureGeneratedAnalysis && { analysis: captureGeneratedAnalysis }) }
+        ...(captureGeneratedAnalysis && { analysis: captureGeneratedAnalysis }),
+        ...(captureStep?.kind === 'loop' && captureStep.driver === 'api' && { loopMode: true }) }
       let result = await invoke('test-orchestration-request', payload)
       const needsWrite = result?.status === 'NEEDS_CONFIRMATION' || (result?.status === 'FAILED' &&
         (result?.code === 'WRITE_CONFIRMATION_REQUIRED' || String(result?.message || '').includes('WRITE_CONFIRMATION_REQUIRED')))
@@ -2573,7 +2574,9 @@ module.exports = function setupStudioWorkbench () {
     if (!selection || !captureId || !captureItems.length || captureAnalyzing) return
     if (!captureSelectedSet.size) { setCaptureStatus('请先勾选要分析的请求。', 'error'); return }
     if (!modelSelect.value) { setCaptureStatus('请先在设置或 Agent 工具栏选择模型。', 'error'); return }
-    const question = (typeof questionOverride === 'string' && questionOverride.trim()) || captureQuestion.value.trim() || '分析从 R1 开始的请求链，生成可执行的请求 JS。'
+    const apiLoopMode = Boolean(captureStep?.kind === 'loop' && captureStep.driver === 'api')
+    const question = (typeof questionOverride === 'string' && questionOverride.trim()) || captureQuestion.value.trim() ||
+      (apiLoopMode ? '分析从 R1 开始的请求链，生成用于接口循环的一页请求 JS。' : '分析从 R1 开始的请求链，生成可执行的请求 JS。')
     const history = captureMessages.slice(-10).map(message => ({ role: message.role, text: message.text }))
     captureMessages.push({ role: 'user', text: question })
     const pendingIndex = captureMessages.push({ role: 'assistant', text: '正在分析…', pending: true, tools: [] }) - 1
@@ -2591,7 +2594,7 @@ module.exports = function setupStudioWorkbench () {
       const result = await invoke('analyze-orchestration-capture', { contextRef: selection.contextRef, captureId,
         modelId: modelSelect.value, question, history, selectedRequestId: captureSelected,
         requestIds: [...captureSelectedSet], maxTurns: modelTurnLimit(), contextBudget: contextBudget(),
-        evidenceThreshold: evidenceThreshold() })
+        evidenceThreshold: evidenceThreshold(), ...(apiLoopMode && { loopMode: true }) })
       if (result?.cancelled) {
         captureAnalysisState = 'CANCELLED'
         captureMessages[pendingIndex] = { role: 'assistant', text: result.text || '分析已取消。',
@@ -2649,9 +2652,20 @@ module.exports = function setupStudioWorkbench () {
   }
 
   function show (open) {
+    const captureWasOpen = !capturePanel.hidden
     abandonCapture()
-    if (open && !selection) ensureSelection().catch(() => {})    if (!orchestrationPanel.hidden) showOrchestration(false, false)
+    if (open && !selection) ensureSelection().catch(() => {})
+    if (captureWasOpen) {
+      agentContent.classList.remove('capture-active')
+      capturePanel.hidden = true
+    }
+    if (!orchestrationPanel.hidden) showOrchestration(false, false)
     if (!settings.hidden) showSettings(false, false)
+    if (!pageContentPanel.hidden) closePageContent()
+    if (main.hidden && orchestrationPanel.hidden && settings.hidden && pageContentPanel.hidden && capturePanel.hidden) {
+      main.hidden = false
+      settingsButton.hidden = false
+    }
     panel.hidden = !open
     toggle.setAttribute('aria-expanded', String(open))
     resizePanel()
