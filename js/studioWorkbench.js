@@ -933,9 +933,13 @@ module.exports = function setupStudioWorkbench () {
         locationCell.append(pick)
       }
       const removeCell = document.createElement('div'); removeCell.className = 'studio-field-cell studio-field-remove'
+      const up = document.createElement('button'); up.type = 'button'; up.className = 'studio-button studio-button-secondary studio-button-small studio-field-move'; up.textContent = '↑'; up.title = '上移字段'; up.setAttribute('aria-label', '上移字段'); up.disabled = index === 0
+      up.addEventListener('click', () => { if (index <= 0) return; const previous = fields[index - 1]; fields[index - 1] = fields[index]; fields[index] = previous; rerender() })
+      const down = document.createElement('button'); down.type = 'button'; down.className = 'studio-button studio-button-secondary studio-button-small studio-field-move'; down.textContent = '↓'; down.title = '下移字段'; down.setAttribute('aria-label', '下移字段'); down.disabled = index === fields.length - 1
+      down.addEventListener('click', () => { if (index >= fields.length - 1) return; const next = fields[index + 1]; fields[index + 1] = fields[index]; fields[index] = next; rerender() })
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-button studio-button-danger-text studio-button-small'; remove.textContent = '删除'; remove.title = '删除字段'
       remove.addEventListener('click', () => { fields.splice(index, 1); rerender() })
-      removeCell.append(remove)
+      removeCell.append(up, down, remove)
       if (simple) {
         row.append(nameCell, locationCell, removeCell); wrap.append(row); return
       }

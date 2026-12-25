@@ -5113,7 +5113,7 @@ details.studio-config-section:not([open]) > summary::after {
 .studio-field-table-head,
 .studio-field-row {
   display: grid;
-  grid-template-columns: minmax(58px, 0.9fr) minmax(96px, 1.5fr) 56px 66px 36px 42px;
+  grid-template-columns: minmax(58px, 0.9fr) minmax(96px, 1.5fr) 56px 66px 36px 96px;
   gap: 5px;
   align-items: center;
   padding: 6px;
@@ -5300,7 +5300,7 @@ details.studio-config-section:not([open]) > summary::after {
 
 .studio-field-table-head.is-simple,
 .studio-field-row.is-simple {
-  grid-template-columns: minmax(90px, 0.9fr) minmax(160px, 2fr) 54px;
+  grid-template-columns: minmax(90px, 0.9fr) minmax(160px, 2fr) 96px;
 }
 
 @container orchestration (max-width: 460px) {
